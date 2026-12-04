@@ -34,7 +34,7 @@
   .crit{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:6px}
   .crit .name{flex:1}
   .crit button{padding:2px 8px}
-  label.inl{display:flex;align-items:center;gap:8px;margin:6px 0}
+  label.inl,div.inl{display:flex;align-items:center;gap:8px;margin:6px 0}
   input[type=number]{width:70px;font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
   select{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
   .warn{background:var(--warnbg);border-color:transparent}
@@ -110,7 +110,11 @@
         <div>
           <h3>Время</h3>
           <label class="inl">Смена зала между операциями <input type="number" id="turn" min="0" max="120" step="5"> мин</label>
-          <label class="inl"><input type="checkbox" id="extra"> Учитывать добавочное время («+ 1:10»)</label>
+          <div style="margin:10px 0 4px;font-weight:600">Наркоз (интубация + экстубация)</div>
+          <label class="inl"><input type="radio" name="anmode" value="plan"> Как в плане («+ 1:10»)</label>
+          <label class="inl"><input type="radio" name="anmode" value="avg"> По среднему факту</label>
+          <div class="inl" style="padding-left:26px;flex-wrap:wrap">интубация <input type="number" id="intub" min="0" max="120" step="5"> + экстубация <input type="number" id="extub" min="0" max="120" step="5"> мин</div>
+          <label class="inl"><input type="checkbox" id="anadd"> Добавлять наркоз к ЭТН, где он не указан</label>
           <label class="inl"><input type="checkbox" id="resv"> Ставить резерв (Р-…) в свободное время</label>
           <label class="inl"><input type="checkbox" id="moveok"> Предлагать перенос в другой зал</label>
         </div>
@@ -135,7 +139,7 @@
 const PAY_LABELS = ['ВМП', 'ВМП в ОМС', 'ОМС', 'ПМУ', 'другое'];
 const PAY_COLORS = {'ВМП':'var(--p-vmp)','ВМП в ОМС':'var(--p-vmpoms)','ОМС':'var(--p-oms)','ПМУ':'var(--p-pmu)','другое':'var(--p-other)'};
 const CRIT_NAMES = {age:'Возраст: младшие раньше', pay:'Источник финансирования', long:'Длинные операции раньше', short:'Короткие операции раньше', plan:'Как в исходном плане'};
-const DEF = {crits:[['age',true],['pay',true],['long',false],['short',false],['plan',true]], pays:PAY_LABELS.slice(0,4), turn:30, extra:true, resv:true, moveok:true};
+const DEF = {crits:[['age',true],['pay',true],['long',false],['short',false],['plan',true]], pays:PAY_LABELS.slice(0,4), turn:30, anmode:'plan', intub:30, extub:30, anadd:false, resv:true, moveok:true};
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('operblok-settings') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 const save = () => { try { localStorage.setItem('operblok-settings', JSON.stringify(S)); } catch (e) {} };
@@ -244,7 +248,13 @@ function parseOp(c, no) {
 function surname(s) { const m = String(s).trim().match(/^[А-ЯЁA-Z][а-яёa-z\-]+/); return m ? m[0] : String(s).trim().split(/[\s.,/]/)[0]; }
 
 // ---------- расчёт ----------
-function opDur(o) { return o.main + (S.extra ? o.add : 0); }
+// время наркоза: «+ 1:10» из плана (анестезиологам на интубацию и экстубацию, с запасом) или средний факт
+function anTime(o) {
+  if (o.add > 0) return S.anmode === 'plan' ? o.add : S.intub + S.extub;
+  return S.anadd && /ЭТН/i.test(o.anest) ? S.intub + S.extub : 0;
+}
+function anIn(o) { const a = anTime(o); return S.anmode === 'avg' || !o.add ? a * S.intub / ((S.intub + S.extub) || 1) : a / 2; }
+function opDur(o) { return o.main + anTime(o); }
 
 function comparator() {
   const act = S.crits.filter(c => c[1]).map(c => c[0]);
@@ -345,6 +355,11 @@ function compute() {
   }
   return res;
 }
+function anGrad(o) {
+  const d = opDur(o) || 1, a = anTime(o); if (!a) return 'linear-gradient(transparent,transparent)';
+  const i = anIn(o) / d * 100, x = 100 - (a - anIn(o)) / d * 100, w = 'rgba(255,255,255,.38)';
+  return `linear-gradient(90deg,${w} 0 ${i}%,transparent ${i}% ${x}%,${w} ${x}% 100%)`;
+}
 function free(r) { const last = r.ops.length ? r.ops[r.ops.length - 1].end + S.turn : r.start; return r.end - last; }
 
 // ---------- отрисовка ----------
@@ -354,12 +369,18 @@ function render() {
   const rooms = R.clinics.flatMap(c => c.rooms.map(r => Object.assign(r, {clinic: c.name})));
   const used = rooms.filter(r => r.ops.length);
   const surg = used.reduce((a, r) => a + r.ops.reduce((x, o) => x + opDur(o), 0), 0);
+  const cut = used.reduce((a, r) => a + r.ops.reduce((x, o) => x + o.main, 0), 0), anes = surg - cut;
+  const withAn = rooms.flatMap(r => r.ops).filter(o => o.add > 0);
+  const spare = withAn.reduce((a, o) => a + o.add, 0) - withAn.length * (S.intub + S.extub);
   const win = used.reduce((a, r) => a + (r.end - r.start), 0);
   const lateOps = rooms.flatMap(r => r.ops.filter(o => o.end > r.end));
   const ops = rooms.reduce((a, r) => a + r.ops.length, 0);
   $('kpis').innerHTML = [
     [ops, 'операций в расписании'],
-    [dur(surg), 'общее операционное время'],
+    [dur(cut), 'хирургическое время'],
+    [dur(anes), 'наркоз (интубация и экстубация)'],
+    [dur(surg), 'всего занято залов'],
+    ...(spare ? [[dur(Math.abs(spare)), spare > 0 ? 'запас в плане на наркоз сверх среднего факта' : 'в плане на наркоз меньше среднего факта']] : []),
     [win ? Math.round(surg / win * 100) + '%' : '—', 'загрузка занятых залов'],
     [lateOps.length, 'не укладываются в смену'],
     [R.clinics.reduce((a, c) => a + c.reserves.filter(o => o.placed).length, 0) + ' из ' + R.clinics.reduce((a, c) => a + c.reserves.length, 0), 'резервов поставлено'],
@@ -390,11 +411,11 @@ function render() {
       <div class="win" style="left:${X(r.start)};width:calc(${X(r.end)} - ${X(r.start)})"></div>
       ${Math.max(...r.ops.map(o => o.end || 0), 0) > r.end ? `<div class="over" style="left:${X(r.end)};right:0"></div>` : ''}
       ${r.ops.map(o => `<div class="bar ${o.reserve ? 'res' : ''} ${o.end > r.end ? 'late' : ''}" title="${esc(o.id + ' · ' + o.opname + ' · ' + hm(o.start) + '–' + hm(o.end) + ' · ' + o.pay + ' · ' + o.ageTxt)}"
-        style="left:${X(o.start)};width:calc(${X(o.end)} - ${X(o.start)});background:${PAY_COLORS[o.pay]}">${esc(o.id)} · ${hm(opDur(o))}</div>`).join('')}
+        style="left:${X(o.start)};width:calc(${X(o.end)} - ${X(o.start)});background:${anGrad(o)},${PAY_COLORS[o.pay]}">${esc(o.id)} · ${hm(opDur(o))}</div>`).join('')}
     </div></div>`;
   }).join('');
   $('legend').innerHTML = S.pays.concat(['другое']).filter((p, i, a) => a.indexOf(p) === i).map(p => `<span><i style="background:${PAY_COLORS[p]}"></i>${p}</span>`).join('')
-    + '<span><i style="outline:2px dashed var(--ink);outline-offset:-2px"></i>резерв</span><span><i style="background:repeating-linear-gradient(45deg,var(--warn) 0 3px,transparent 3px 6px)"></i>после конца смены</span>';
+    + '<span><i style="background:linear-gradient(90deg,#9fb5ad 0 30%,#164236 30% 70%,#9fb5ad 70%)"></i>светлые края — наркоз</span><span><i style="outline:2px dashed var(--ink);outline-offset:-2px"></i>резерв</span><span><i style="background:repeating-linear-gradient(45deg,var(--warn) 0 3px,transparent 3px 6px)"></i>после конца смены</span>';
 
   // таблицы по залам
   $('rooms').innerHTML = shown.map(r => {
@@ -403,10 +424,10 @@ function render() {
     return `<div class="card"><div class="roomhead"><h3>Зал ${r.num} <span class="mute" style="font-weight:400;font-size:13px">${esc(r.clinic)}</span></h3>
       <div class="row"><span class="badge">${hm(r.start)}–${hm(r.end)}</span><span class="badge">операций ${r.ops.length} · ${dur(load)}</span>
       <span class="badge ${over ? 'bad' : 'good'}">${r.ops.length ? (over ? 'выход за смену ' + dur(endT - r.end) : 'свободно ' + dur(r.end - endT)) : 'пусто'}</span></div></div>
-      ${r.ops.length ? `<div style="overflow-x:auto"><table><tr><th>#</th><th>Время</th><th>№ в плане</th><th>Пациент</th><th>Возраст</th><th>Оплата</th><th>Операция</th><th>Длит.</th><th>Хирург</th><th>Анестезиолог</th></tr>
+      ${r.ops.length ? `<div style="overflow-x:auto"><table><tr><th>#</th><th>Время</th><th>№ в плане</th><th>Пациент</th><th>Возраст</th><th>Оплата</th><th>Операция</th><th>Операция / наркоз</th><th>Хирург</th><th>Анестезиолог</th></tr>
       ${r.ops.map((o, i) => `<tr><td>${i + 1}</td><td class="t">${hm(o.start)}–${hm(o.end)}${o.flags.length ? '<br><span style="color:var(--warn)">' + o.flags.join(', ') + '</span>' : ''}</td>
         <td>${esc(o.id)}${o.reserve ? ' <span class="badge">резерв</span>' : ''}${o.room !== o.homeRoom ? ' <span class="badge">из зала ' + o.homeRoom + '</span>' : ''}</td>
-        <td>${esc(o.name)}</td><td>${esc(o.ageTxt)}</td><td>${esc(o.payRaw)}</td><td>${esc(o.opname)}</td><td class="t">${esc(o.anest)} ${hm(opDur(o))}</td><td>${esc(o.team)}</td><td>${esc(o.anesthFull)}</td></tr>`).join('')}
+        <td>${esc(o.name)}</td><td>${esc(o.ageTxt)}</td><td>${esc(o.payRaw)}</td><td>${esc(o.opname)}</td><td class="t">${esc(o.anest)} ${hm(o.main)}${anTime(o) ? '<br><span class="mute">+ наркоз ' + hm(anTime(o)) + '</span>' : ''}</td><td>${esc(o.team)}</td><td>${esc(o.anesthFull)}</td></tr>`).join('')}
       </table></div>` : ''}</div>`;
   }).join('');
   $('out').classList.remove('hide');
@@ -418,7 +439,8 @@ function renderSettings() {
     <button data-up="${i}" ${i ? '' : 'disabled'} aria-label="выше">↑</button><button data-dn="${i}" ${i < S.crits.length - 1 ? '' : 'disabled'} aria-label="ниже">↓</button></div>`).join('');
   $('pays').innerHTML = S.pays.map((p, i) => `<div class="crit"><span class="name"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${PAY_COLORS[p]};margin-right:6px"></i>${i + 1}. ${p}</span>
     <button data-pu="${i}" ${i ? '' : 'disabled'}>↑</button><button data-pd="${i}" ${i < S.pays.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('');
-  $('turn').value = S.turn; $('extra').checked = S.extra; $('resv').checked = S.resv; $('moveok').checked = S.moveok;
+  $('turn').value = S.turn; $('intub').value = S.intub; $('extub').value = S.extub; $('anadd').checked = S.anadd;
+  document.querySelectorAll('[name=anmode]').forEach(r => r.checked = r.value === S.anmode); $('resv').checked = S.resv; $('moveok').checked = S.moveok;
 }
 const swap = (a, i, j) => { [a[i], a[j]] = [a[j], a[i]]; };
 document.addEventListener('click', e => {
@@ -432,7 +454,9 @@ document.addEventListener('change', e => {
   if (d.on) { const c = S.crits[+d.on]; c[1] = e.target.checked;
     if (c[1] && (c[0] === 'long' || c[0] === 'short')) S.crits.forEach(x => { if (x[0] === (c[0] === 'long' ? 'short' : 'long')) x[1] = false; }); }
   else if (e.target.id === 'turn') S.turn = Math.max(0, +e.target.value || 0);
-  else if (['extra', 'resv', 'moveok'].includes(e.target.id)) S[e.target.id] = e.target.checked;
+  else if (['anadd', 'resv', 'moveok'].includes(e.target.id)) S[e.target.id] = e.target.checked;
+  else if (e.target.name === 'anmode') S.anmode = e.target.value;
+  else if (['intub', 'extub'].includes(e.target.id)) S[e.target.id] = Math.max(0, +e.target.value || 0);
   else return;
   changed();
 });
