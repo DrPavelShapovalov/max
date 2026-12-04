@@ -114,7 +114,7 @@
           <label class="inl"><input type="radio" name="anmode" value="plan"> Как в плане («+ 1:10»)</label>
           <label class="inl"><input type="radio" name="anmode" value="avg"> По среднему факту</label>
           <div class="inl" style="padding-left:26px;flex-wrap:wrap">интубация <input type="number" id="intub" min="0" max="120" step="5"> + экстубация <input type="number" id="extub" min="0" max="120" step="5"> мин</div>
-          <label class="inl"><input type="checkbox" id="anadd"> Добавлять наркоз к ЭТН, где он не указан</label>
+          <label class="inl" style="flex-wrap:wrap"><input type="checkbox" id="anadd"> Где в плане не указано (взрослая клиника) — добавлять к ЭТН <input type="number" id="anstd" min="0" max="180" step="5"> мин</label>
           <label class="inl"><input type="checkbox" id="resv"> Ставить резерв (Р-…) в свободное время</label>
           <label class="inl"><input type="checkbox" id="moveok"> Предлагать перенос в другой зал</label>
         </div>
@@ -139,7 +139,7 @@
 const PAY_LABELS = ['ВМП', 'ВМП в ОМС', 'ОМС', 'ПМУ', 'другое'];
 const PAY_COLORS = {'ВМП':'var(--p-vmp)','ВМП в ОМС':'var(--p-vmpoms)','ОМС':'var(--p-oms)','ПМУ':'var(--p-pmu)','другое':'var(--p-other)'};
 const CRIT_NAMES = {age:'Возраст: младшие раньше', pay:'Источник финансирования', long:'Длинные операции раньше', short:'Короткие операции раньше', plan:'Как в исходном плане'};
-const DEF = {crits:[['age',true],['pay',true],['long',false],['short',false],['plan',true]], pays:PAY_LABELS.slice(0,4), turn:30, anmode:'plan', intub:30, extub:30, anadd:false, resv:true, moveok:true};
+const DEF = {crits:[['age',true],['pay',true],['long',false],['short',false],['plan',true]], pays:PAY_LABELS.slice(0,4), turn:30, anmode:'plan', anstd:70, intub:30, extub:30, anadd:true, resv:true, moveok:true};
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('operblok-settings') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
 const save = () => { try { localStorage.setItem('operblok-settings', JSON.stringify(S)); } catch (e) {} };
@@ -251,9 +251,9 @@ function surname(s) { const m = String(s).trim().match(/^[А-ЯЁA-Z][а-яёa-z
 // время наркоза: «+ 1:10» из плана (анестезиологам на интубацию и экстубацию, с запасом) или средний факт
 function anTime(o) {
   if (o.add > 0) return S.anmode === 'plan' ? o.add : S.intub + S.extub;
-  return S.anadd && /ЭТН/i.test(o.anest) ? S.intub + S.extub : 0;
+  return S.anadd && /ЭТН/i.test(o.anest) ? (S.anmode === 'plan' ? S.anstd : S.intub + S.extub) : 0;
 }
-function anIn(o) { const a = anTime(o); return S.anmode === 'avg' || !o.add ? a * S.intub / ((S.intub + S.extub) || 1) : a / 2; }
+function anIn(o) { const a = anTime(o); return S.anmode === 'avg' ? a * S.intub / ((S.intub + S.extub) || 1) : a / 2; }
 function opDur(o) { return o.main + anTime(o); }
 
 function comparator() {
@@ -370,8 +370,8 @@ function render() {
   const used = rooms.filter(r => r.ops.length);
   const surg = used.reduce((a, r) => a + r.ops.reduce((x, o) => x + opDur(o), 0), 0);
   const cut = used.reduce((a, r) => a + r.ops.reduce((x, o) => x + o.main, 0), 0), anes = surg - cut;
-  const withAn = rooms.flatMap(r => r.ops).filter(o => o.add > 0);
-  const spare = withAn.reduce((a, o) => a + o.add, 0) - withAn.length * (S.intub + S.extub);
+  const withAn = rooms.flatMap(r => r.ops).filter(o => anTime(o) > 0);
+  const spare = S.anmode === 'plan' ? withAn.reduce((a, o) => a + anTime(o), 0) - withAn.length * (S.intub + S.extub) : 0;
   const win = used.reduce((a, r) => a + (r.end - r.start), 0);
   const lateOps = rooms.flatMap(r => r.ops.filter(o => o.end > r.end));
   const ops = rooms.reduce((a, r) => a + r.ops.length, 0);
@@ -439,7 +439,7 @@ function renderSettings() {
     <button data-up="${i}" ${i ? '' : 'disabled'} aria-label="выше">↑</button><button data-dn="${i}" ${i < S.crits.length - 1 ? '' : 'disabled'} aria-label="ниже">↓</button></div>`).join('');
   $('pays').innerHTML = S.pays.map((p, i) => `<div class="crit"><span class="name"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${PAY_COLORS[p]};margin-right:6px"></i>${i + 1}. ${p}</span>
     <button data-pu="${i}" ${i ? '' : 'disabled'}>↑</button><button data-pd="${i}" ${i < S.pays.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('');
-  $('turn').value = S.turn; $('intub').value = S.intub; $('extub').value = S.extub; $('anadd').checked = S.anadd;
+  $('turn').value = S.turn; $('intub').value = S.intub; $('extub').value = S.extub; $('anadd').checked = S.anadd; $('anstd').value = S.anstd;
   document.querySelectorAll('[name=anmode]').forEach(r => r.checked = r.value === S.anmode); $('resv').checked = S.resv; $('moveok').checked = S.moveok;
 }
 const swap = (a, i, j) => { [a[i], a[j]] = [a[j], a[i]]; };
@@ -456,7 +456,7 @@ document.addEventListener('change', e => {
   else if (e.target.id === 'turn') S.turn = Math.max(0, +e.target.value || 0);
   else if (['anadd', 'resv', 'moveok'].includes(e.target.id)) S[e.target.id] = e.target.checked;
   else if (e.target.name === 'anmode') S.anmode = e.target.value;
-  else if (['intub', 'extub'].includes(e.target.id)) S[e.target.id] = Math.max(0, +e.target.value || 0);
+  else if (['intub', 'extub', 'anstd'].includes(e.target.id)) S[e.target.id] = Math.max(0, +e.target.value || 0);
   else return;
   changed();
 });
