@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Никаких сетевых запросов: файл плана обрабатывается только в этом браузере -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'">
+<title>План оперблока</title>
+<style>
+  :root{--bg:#f4f2ee;--card:#fff;--ink:#1d2321;--mute:#66706c;--line:#e2ded6;--acc:#164236;--acc2:#2f7d62;--warn:#b4471f;--warnbg:#fbe9e1;--ok:#2f7d62;
+        --p-vmp:#164236;--p-vmpoms:#2f7d62;--p-oms:#6f9ccf;--p-pmu:#d6a24a;--p-other:#9aa3a0}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1211;--card:#161c1a;--ink:#e9e6df;--mute:#9aa49f;--line:#2a322f;--acc:#7fd1ae;--acc2:#4fc39b;--warnbg:#3a1f16;--warn:#f08a62}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1240px;margin:0 auto;padding:20px 16px 60px}
+  h1{font-size:26px;margin:0 0 4px;letter-spacing:-.01em}
+  .sub{color:var(--mute);margin:0 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px;cursor:pointer}
+  button.pri,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]) button.pri{color:#0e1211}}
+  button:disabled{opacity:.45;cursor:default}
+  input[type=file]{display:none}
+  .drop{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--mute)}
+  .drop.on{border-color:var(--acc2);color:var(--ink)}
+  .privacy{font-size:13px;color:var(--mute);margin-top:8px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+  .kpi{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .kpi b{display:block;font-size:22px;letter-spacing:-.01em}
+  .kpi span{color:var(--mute);font-size:13px}
+  .settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+  .settings h3{margin:0 0 8px;font-size:15px}
+  .crit{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:6px}
+  .crit .name{flex:1}
+  .crit button{padding:2px 8px}
+  label.inl{display:flex;align-items:center;gap:8px;margin:6px 0}
+  input[type=number]{width:70px;font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+  select{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+  .warn{background:var(--warnbg);border-color:transparent}
+  .warn li{margin:4px 0}
+  .warn h3{margin:0 0 6px;font-size:15px;color:var(--warn)}
+  /* таймлайн */
+  .tl{overflow-x:auto}
+  .tlin{min-width:760px;position:relative}
+  .axis{position:relative;height:22px;margin-left:110px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mute)}
+  .axis span{position:absolute;transform:translateX(-50%);top:2px}
+  .lane{display:flex;align-items:center;height:46px;border-bottom:1px solid var(--line)}
+  .lane .lbl{width:110px;flex:none;font-size:13px;padding-right:8px}
+  .lane .lbl small{display:block;color:var(--mute)}
+  .track{position:relative;flex:1;height:34px}
+  .win{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--acc2) 7%,transparent);border-left:1px dashed var(--acc2);border-right:1px dashed var(--acc2)}
+  .over{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--warn) 18%,transparent) 0 6px,transparent 6px 12px)}
+  .bar{position:absolute;top:3px;bottom:3px;border-radius:7px;color:#fff;font-size:12px;padding:0 6px;display:flex;align-items:center;white-space:nowrap;overflow:hidden}
+  .bar.res{outline:2px dashed var(--ink);outline-offset:-2px}
+  .bar.late{box-shadow:inset 0 -4px 0 var(--warn)}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--mute);margin-top:10px}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;vertical-align:top}
+  th{color:var(--mute);font-weight:600}
+  td.t{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .roomhead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline;margin:0 0 6px}
+  .roomhead h3{margin:0;font-size:16px}
+  .badge{font-size:12px;border-radius:20px;padding:2px 8px;border:1px solid var(--line);color:var(--mute)}
+  .badge.bad{color:var(--warn);border-color:var(--warn)}
+  .badge.good{color:var(--ok);border-color:var(--ok)}
+  .tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .hide{display:none!important}
+  .mute{color:var(--mute)}
+  @media print{.noprint{display:none!important}body{background:#fff}.card{border:none;padding:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>План оперблока</h1>
+  <p class="sub">Загрузите план операций в Word: программа посчитает время по залам, расставит очерёдность по вашим правилам и покажет, что не помещается в рабочий день.</p>
+
+  <div class="card noprint">
+    <div class="drop" id="drop">
+      <div class="row" style="justify-content:center">
+        <label class="btn pri" for="file">Выбрать план (.docx)</label>
+        <input type="file" id="file" accept=".docx">
+        <button id="demo">Открыть пример (вымышленные пациенты)</button>
+      </div>
+      <div style="margin-top:8px">или перетащите файл сюда</div>
+    </div>
+    <div class="privacy">Файл читается только в этом браузере. Программа ничего не отправляет в интернет: сетевые запросы запрещены в самой странице.</div>
+  </div>
+
+  <div id="out" class="hide">
+    <div class="card">
+      <div class="roomhead"><h3 id="title"></h3>
+        <div class="row noprint"><button id="dl">Скачать для Word</button><button onclick="print()">Печать</button></div></div>
+      <div class="grid" id="kpis"></div>
+    </div>
+
+    <div class="card noprint">
+      <div class="settings">
+        <div>
+          <h3>Очерёдность в зале</h3>
+          <div id="crits"></div>
+          <div class="mute" style="font-size:13px">Сверху — главное правило. Операции «с 11:00» и т. п. ставятся не раньше указанного времени.</div>
+        </div>
+        <div>
+          <h3>Источник финансирования — кто раньше</h3>
+          <div id="pays"></div>
+        </div>
+        <div>
+          <h3>Время</h3>
+          <label class="inl">Смена зала между операциями <input type="number" id="turn" min="0" max="120" step="5"> мин</label>
+          <label class="inl"><input type="checkbox" id="extra"> Учитывать добавочное время («+ 1:10»)</label>
+          <label class="inl"><input type="checkbox" id="resv"> Ставить резерв (Р-…) в свободное время</label>
+          <label class="inl"><input type="checkbox" id="moveok"> Предлагать перенос в другой зал</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card warn hide" id="warnbox"><h3>Обратите внимание</h3><ul id="warns"></ul></div>
+
+    <div class="card">
+      <div class="tabs noprint" id="tabs"></div>
+      <div class="tl"><div class="tlin" id="tl"></div></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div id="rooms"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ---------- настройки ----------
+const PAY_LABELS = ['ВМП', 'ВМП в ОМС', 'ОМС', 'ПМУ', 'другое'];
+const PAY_COLORS = {'ВМП':'var(--p-vmp)','ВМП в ОМС':'var(--p-vmpoms)','ОМС':'var(--p-oms)','ПМУ':'var(--p-pmu)','другое':'var(--p-other)'};
+const CRIT_NAMES = {age:'Возраст: младшие раньше', pay:'Источник финансирования', long:'Длинные операции раньше', short:'Короткие операции раньше', plan:'Как в исходном плане'};
+const DEF = {crits:[['age',true],['pay',true],['long',false],['short',false],['plan',true]], pays:PAY_LABELS.slice(0,4), turn:30, extra:true, resv:true, moveok:true};
+let S;
+try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('operblok-settings') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
+const save = () => { try { localStorage.setItem('operblok-settings', JSON.stringify(S)); } catch (e) {} };
+
+let PLAN = null;          // {title, clinics:[{name, rooms:[...]}]}
+let MOVES = {};           // id операции -> номер зала (ручные переносы)
+let TAB = 'all';
+
+// ---------- утилиты ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hm = m => { m = Math.round(m); const h = Math.floor(m / 60), mm = m % 60; return h + ':' + String(mm).padStart(2, '0'); };
+const dur = m => { m = Math.round(m); const h = Math.floor(m / 60), mm = m % 60; return [h ? h + ' ч' : '', mm || !h ? mm + ' мин' : ''].filter(Boolean).join(' '); };
+
+// ---------- чтение .docx без библиотек ----------
+async function unzipEntry(buf, name) {
+  const v = new DataView(buf), u8 = new Uint8Array(buf);
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('Это не файл Word (.docx)');
+  const n = v.getUint16(eocd + 10, true); let p = v.getUint32(eocd + 16, true);
+  const dec = new TextDecoder();
+  for (let k = 0; k < n; k++) {
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true);
+    const nl = v.getUint16(p + 28, true), el = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+    const fname = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+    if (fname === name) {
+      const start = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
+      const data = u8.slice(start, start + csize);
+      if (method === 0) return dec.decode(data);
+      if (typeof DecompressionStream === 'undefined') throw new Error('Браузер устарел: откройте в свежем Chrome, Edge, Яндекс Браузере или Safari');
+      const out = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+      return dec.decode(out);
+    }
+    p += 46 + nl + el + cl;
+  }
+  throw new Error('В файле нет текста документа Word');
+}
+
+const kids = (el, ln) => Array.from(el.children).filter(c => c.localName === ln);
+const textOf = el => (el.localName === 'p' ? [el] : Array.from(el.getElementsByTagNameNS('*', 'p'))).map(p => Array.from(p.getElementsByTagNameNS('*', 't')).map(t => t.textContent).join('')).filter(s => s.trim()).map(s => s.trim());
+
+function parseDocx(xml) {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const body = doc.getElementsByTagNameNS('*', 'body')[0];
+  const plan = {title: '', clinics: []};
+  let clinic = null, room = null;
+  const ensureClinic = () => { if (!clinic) { clinic = {name: 'План', rooms: []}; plan.clinics.push(clinic); } return clinic; };
+  for (const el of Array.from(body.children)) {
+    if (el.localName === 'p') {
+      const t = textOf(el).join(' ');
+      if (/КЛИНИКА/i.test(t) && t.length < 60) { clinic = {name: t.trim(), rooms: []}; plan.clinics.push(clinic); room = null; }
+      else if (/План операций/i.test(t) && !plan.title) plan.title = t.trim();
+    } else if (el.localName === 'tbl') {
+      for (const tr of kids(el, 'tr')) {
+        const cells = kids(tr, 'tc').map(textOf);
+        if (cells.length === 1 || (cells.length <= 2 && /операционная/i.test(cells[0].join(' ')))) {
+          const t = cells[0].join(' ');
+          const m = t.match(/(\d+)\s*-?\s*я\s*операционная/i);
+          if (!m) continue;
+          const w = t.match(/с\s*(\d{1,2})[:.](\d{2})\s*до\s*(\d{1,2})[:.](\d{2})/i);
+          room = {num: +m[1], title: t.replace(/\s+/g, ' ').trim(), start: w ? +w[1] * 60 + +w[2] : 510, end: w ? +w[3] * 60 + +w[4] : 1200, ops: []};
+          ensureClinic().rooms.push(room);
+        } else if (cells.length >= 10) {
+          const no = cells[0].join(' ').trim();
+          if (!no || no === '№' || !/\d/.test(no)) continue;
+          const op = parseOp(cells, no);
+          if (!room) { room = {num: parseInt(no) || 0, title: 'Зал ' + (parseInt(no) || '?'), start: 510, end: 1200, ops: []}; ensureClinic().rooms.push(room); }
+          op.room = room.num; op.homeRoom = room.num; op.clinic = clinic ? clinic.name : '';
+          room.ops.push(op);
+        }
+      }
+    }
+  }
+  if (!plan.clinics.some(c => c.rooms.some(r => r.ops.length))) throw new Error('Не нашёл в файле таблицу плана операций');
+  plan.clinics = plan.clinics.filter(c => c.rooms.length);
+  return plan;
+}
+
+function normPay(s) {
+  const t = s.toUpperCase().replace(/\s+/g, '');
+  if (t.includes('ВМП') && t.includes('ОМС')) return 'ВМП в ОМС';
+  if (t.includes('ВМП')) return 'ВМП';
+  if (t.includes('ПМУ') || t.includes('ПЛАТ') || t.includes('ДМС')) return 'ПМУ';
+  if (t.includes('ОМС')) return 'ОМС';
+  return 'другое';
+}
+
+function parseOp(c, no) {
+  const all = c.map(x => x.join(' '));
+  const timeTxt = all[8] || '';
+  const times = [...timeTxt.matchAll(/(\d{1,2})\s*[:.]\s*(\d{2})/g)].map(m => +m[1] * 60 + +m[2]);
+  const anest = (timeTxt.match(/^[^\d]*/) || [''])[0].replace(/\s+/g, ' ').trim();
+  const ageTxt = all[2] || '';
+  let age = null; const am = ageTxt.match(/(\d+[.,]?\d*)/);
+  if (am) { age = parseFloat(am[1].replace(',', '.')); if (/м(ес)?/i.test(ageTxt) && !/л|г/i.test(ageTxt)) age = age / 12; }
+  const nb = (all.join(' ').match(/(?:^|\s)с\s*(\d{1,2})[.:](\d{2})/i));
+  const surgeon = (c[9] || []).find(x => !/ординатор|аспирант|ассист/i.test(x)) || '';
+  return {
+    id: no, reserve: /^[РрPp]/.test(no), name: c[1] && c[1][0] || '', fio: all[1], age, ageTxt, hosp: all[3], payRaw: all[4], pay: normPay(all[4] || ''),
+    ward: all[5], dx: all[6], opname: all[7], timeTxt, anest, main: times[0] || 0, add: times.slice(1).reduce((a, b) => a + b, 0),
+    team: (c[9] || []).join(', '), surgeon: surname(surgeon), anesth: (all[10] || '').toLowerCase().replace(/[^а-яёa-z]/g, ''), anesthFull: all[10] || '',
+    notBefore: nb ? +nb[1] * 60 + +nb[2] : null, order: 0, flags: []
+  };
+}
+function surname(s) { const m = String(s).trim().match(/^[А-ЯЁA-Z][а-яёa-z\-]+/); return m ? m[0] : String(s).trim().split(/[\s.,/]/)[0]; }
+
+// ---------- расчёт ----------
+function opDur(o) { return o.main + (S.extra ? o.add : 0); }
+
+function comparator() {
+  const act = S.crits.filter(c => c[1]).map(c => c[0]);
+  return (a, b) => {
+    for (const k of act) {
+      let d = 0;
+      if (k === 'age') d = (a.age ?? 999) - (b.age ?? 999);
+      else if (k === 'pay') d = idxPay(a.pay) - idxPay(b.pay);
+      else if (k === 'long') d = opDur(b) - opDur(a);
+      else if (k === 'short') d = opDur(a) - opDur(b);
+      else if (k === 'plan') d = a.order - b.order;
+      if (d) return d;
+    }
+    return a.order - b.order;
+  };
+}
+function idxPay(p) { const i = S.pays.indexOf(p); return i < 0 ? 99 : i; }
+
+function scheduleRoom(room, ops) {
+  const T = S.turn, cmp = comparator();
+  let rest = ops.slice().sort(cmp), t = room.start, out = [];
+  while (rest.length) {
+    const fixed = rest.filter(o => o.notBefore != null && o.notBefore > t);
+    const nextFix = fixed.length ? Math.min(...fixed.map(o => o.notBefore)) : Infinity;
+    // операция «с 11:00», время которой подошло, идёт первой; иначе — по правилам, если успевает до ближайшей фиксированной
+    let pick = rest.find(o => o.notBefore != null && o.notBefore <= t) || rest.find(o => o.notBefore == null && t + opDur(o) + T <= nextFix);
+    if (!pick) {
+      const ready = rest.find(o => o.notBefore != null && o.notBefore <= t);
+      if (ready) pick = ready;
+      else if (nextFix < Infinity) { room.gaps.push([t, nextFix]); t = nextFix; continue; }
+      else pick = rest[0];
+    }
+    const s = Math.max(t, pick.notBefore ?? 0);
+    out.push(Object.assign(pick, {start: s, end: s + opDur(pick)}));
+    t = s + opDur(pick) + T;
+    rest = rest.filter(o => o !== pick);
+  }
+  return out;
+}
+
+function busy(sched, who, key, s, e, skip) {
+  for (const r of sched) for (const o of r.ops) if (o !== skip && o[key] && o[key] === who && o.start < e && s < o.end) return o;
+  return null;
+}
+
+function compute() {
+  const res = {clinics: [], warns: [], moves: []};
+  let k = 0;
+  for (const c of PLAN.clinics) for (const r of c.rooms) for (const o of r.ops) { o.order = k++; o.flags = []; o.start = o.end = null; o.room = MOVES[o.id] ?? o.homeRoom; }
+  for (const c of PLAN.clinics) {
+    const rooms = c.rooms.map(r => ({num: r.num, title: r.title, start: r.start, end: r.end, ops: []}));
+    const allOps = c.rooms.flatMap(r => r.ops);
+    for (const r of rooms) { r.gaps = []; r.ops = scheduleRoom(r, allOps.filter(o => o.room === r.num && !o.reserve)); }
+    // резерв: в зал, где хватает времени и хирург свободен
+    const reserves = allOps.filter(o => o.reserve);
+    for (const o of reserves) {
+      o.placed = false;
+      if (!S.resv) continue;
+      const cand = rooms.slice().sort((a, b) => (a.num === o.room ? -1 : 0) - (b.num === o.room ? -1 : 0) || free(b) - free(a));
+      for (const r of cand) {
+        const last = r.ops.length ? r.ops[r.ops.length - 1].end + S.turn : r.start;
+        const s = Math.max(last, o.notBefore ?? 0), e = s + opDur(o);
+        if (e <= r.end && !busy(res.clinics.concat([{rooms}]).flatMap(x => x.rooms), o.surgeon, 'surgeon', s, e, o)) {
+          Object.assign(o, {start: s, end: e, placed: true, room: r.num}); r.ops.push(o); break;
+        }
+      }
+    }
+    res.clinics.push({name: c.name, rooms, reserves});
+  }
+  const allRooms = res.clinics.flatMap(c => c.rooms);
+  // предупреждения
+  for (const c of res.clinics) {
+    for (const r of c.rooms) for (const [a, b] of r.gaps) if (b - a >= 30)
+      res.warns.push(`Зал ${r.num} простаивает ${hm(a)}–${hm(b)}: операция с фиксированным временем, а другие до неё не успевают.`);
+    for (const r of c.rooms) for (const o of r.ops) {
+      if (o.end > r.end) o.flags.push('после ' + hm(r.end));
+      if (!o.main) res.warns.push(`${o.id}: не нашёл длительность операции («${esc(o.timeTxt)}») — посчитана как 0.`);
+      else if (!o.anest && o.main >= 360) res.warns.push(`${o.id}: «${esc(o.timeTxt)}» без вида анестезии — это длительность или время начала? Посчитано как длительность ${dur(o.main)}.`);
+      if (o.notBefore != null && o.start > o.notBefore + 15) res.warns.push(`${o.id}: просили не раньше ${hm(o.notBefore)}, получилось ${hm(o.start)}.`);
+      const s1 = busy(allRooms, o.surgeon, 'surgeon', o.start, o.end, o);
+      if (s1 && o.surgeon && o.id < s1.id) res.warns.push(`Хирург ${esc(o.surgeon)}: ${o.id} (${hm(o.start)}–${hm(o.end)}) пересекается с ${s1.id} (${hm(s1.start)}–${hm(s1.end)}).`);
+      const a1 = busy(allRooms, o.anesth, 'anesth', o.start, o.end, o);
+      if (a1 && o.anesth && o.id < a1.id) res.warns.push(`Анестезиолог ${esc(o.anesthFull)}: ${o.id} пересекается с ${a1.id} по времени.`);
+    }
+    for (const o of c.reserves) if (S.resv && !o.placed) res.warns.push(`Резерв ${o.id} (${dur(opDur(o))}) не помещается ни в один зал «${esc(c.name)}».`);
+    // предложения переноса
+    if (S.moveok) for (const r of c.rooms) {
+      const late = r.ops.filter(o => o.end > r.end && !o.reserve);
+      for (const o of late) {
+        for (const r2 of c.rooms) {
+          if (r2 === r) continue;
+          const last = r2.ops.length ? r2.ops[r2.ops.length - 1].end + S.turn : r2.start;
+          const s = Math.max(last, o.notBefore ?? 0), e = s + opDur(o);
+          if (e <= r2.end && !busy(allRooms, o.surgeon, 'surgeon', s, e, o)) { res.moves.push({op: o, from: r.num, to: r2.num, s, e}); break; }
+        }
+      }
+    }
+  }
+  return res;
+}
+function free(r) { const last = r.ops.length ? r.ops[r.ops.length - 1].end + S.turn : r.start; return r.end - last; }
+
+// ---------- отрисовка ----------
+function render() {
+  const R = compute();
+  $('title').textContent = PLAN.title || 'План операций';
+  const rooms = R.clinics.flatMap(c => c.rooms.map(r => Object.assign(r, {clinic: c.name})));
+  const used = rooms.filter(r => r.ops.length);
+  const surg = used.reduce((a, r) => a + r.ops.reduce((x, o) => x + opDur(o), 0), 0);
+  const win = used.reduce((a, r) => a + (r.end - r.start), 0);
+  const lateOps = rooms.flatMap(r => r.ops.filter(o => o.end > r.end));
+  const ops = rooms.reduce((a, r) => a + r.ops.length, 0);
+  $('kpis').innerHTML = [
+    [ops, 'операций в расписании'],
+    [dur(surg), 'общее операционное время'],
+    [win ? Math.round(surg / win * 100) + '%' : '—', 'загрузка занятых залов'],
+    [lateOps.length, 'не укладываются в смену'],
+    [R.clinics.reduce((a, c) => a + c.reserves.filter(o => o.placed).length, 0) + ' из ' + R.clinics.reduce((a, c) => a + c.reserves.length, 0), 'резервов поставлено'],
+  ].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+
+  const w = R.warns.map(x => `<li>${x}</li>`).concat(R.moves.map((m, i) =>
+    `<li>${m.op.id} не помещается в зал ${m.from}. Можно перенести в зал ${m.to}: ${hm(m.s)}–${hm(m.e)}, хирург свободен. <button class="noprint" data-mv="${i}">Перенести</button></li>`));
+  if (Object.keys(MOVES).length) w.push(`<li>Ручные переносы: ${Object.entries(MOVES).map(([id, r]) => id + ' → зал ' + r).join(', ')}. <button class="noprint" id="undo">Отменить переносы</button></li>`);
+  $('warnbox').classList.toggle('hide', !w.length);
+  $('warns').innerHTML = w.join('');
+  $('warns').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const m = R.moves[+b.dataset.mv]; MOVES[m.op.id] = m.to; render(); });
+  const u = $('undo'); if (u) u.onclick = () => { MOVES = {}; render(); };
+
+  // вкладки по клиникам
+  const names = R.clinics.map(c => c.name);
+  $('tabs').innerHTML = (names.length > 1 ? [['all', 'Все залы']] : []).concat(names.map(n => [n, n])).map(([k, t]) => `<button data-tab="${esc(k)}" class="${TAB === k ? 'on' : ''}">${esc(t)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { TAB = b.dataset.tab; render(); });
+  if (TAB !== 'all' && !names.includes(TAB)) TAB = names.length > 1 ? 'all' : names[0];
+  const shown = rooms.filter(r => TAB === 'all' || r.clinic === TAB);
+
+  // таймлайн
+  const t0 = Math.min(...shown.map(r => r.start)), t1 = Math.max(...shown.map(r => Math.max(r.end, ...r.ops.map(o => o.end || 0)))) + 15;
+  const X = m => ((m - t0) / (t1 - t0) * 100) + '%';
+  let ax = ''; for (let h = Math.ceil(t0 / 60); h * 60 <= t1; h++) ax += `<span style="left:${X(h * 60)}">${h}:00</span>`;
+  $('tl').innerHTML = `<div class="axis">${ax}</div>` + shown.map(r => {
+    const load = r.ops.reduce((a, o) => a + opDur(o), 0);
+    return `<div class="lane"><div class="lbl">Зал ${r.num}<small>${dur(load)} · ${Math.round(load / (r.end - r.start) * 100)}%</small></div><div class="track">
+      <div class="win" style="left:${X(r.start)};width:calc(${X(r.end)} - ${X(r.start)})"></div>
+      ${Math.max(...r.ops.map(o => o.end || 0), 0) > r.end ? `<div class="over" style="left:${X(r.end)};right:0"></div>` : ''}
+      ${r.ops.map(o => `<div class="bar ${o.reserve ? 'res' : ''} ${o.end > r.end ? 'late' : ''}" title="${esc(o.id + ' · ' + o.opname + ' · ' + hm(o.start) + '–' + hm(o.end) + ' · ' + o.pay + ' · ' + o.ageTxt)}"
+        style="left:${X(o.start)};width:calc(${X(o.end)} - ${X(o.start)});background:${PAY_COLORS[o.pay]}">${esc(o.id)} · ${hm(opDur(o))}</div>`).join('')}
+    </div></div>`;
+  }).join('');
+  $('legend').innerHTML = S.pays.concat(['другое']).filter((p, i, a) => a.indexOf(p) === i).map(p => `<span><i style="background:${PAY_COLORS[p]}"></i>${p}</span>`).join('')
+    + '<span><i style="outline:2px dashed var(--ink);outline-offset:-2px"></i>резерв</span><span><i style="background:repeating-linear-gradient(45deg,var(--warn) 0 3px,transparent 3px 6px)"></i>после конца смены</span>';
+
+  // таблицы по залам
+  $('rooms').innerHTML = shown.map(r => {
+    const load = r.ops.reduce((a, o) => a + opDur(o), 0), endT = r.ops.length ? r.ops[r.ops.length - 1].end : r.start;
+    const over = endT > r.end;
+    return `<div class="card"><div class="roomhead"><h3>Зал ${r.num} <span class="mute" style="font-weight:400;font-size:13px">${esc(r.clinic)}</span></h3>
+      <div class="row"><span class="badge">${hm(r.start)}–${hm(r.end)}</span><span class="badge">операций ${r.ops.length} · ${dur(load)}</span>
+      <span class="badge ${over ? 'bad' : 'good'}">${r.ops.length ? (over ? 'выход за смену ' + dur(endT - r.end) : 'свободно ' + dur(r.end - endT)) : 'пусто'}</span></div></div>
+      ${r.ops.length ? `<div style="overflow-x:auto"><table><tr><th>#</th><th>Время</th><th>№ в плане</th><th>Пациент</th><th>Возраст</th><th>Оплата</th><th>Операция</th><th>Длит.</th><th>Хирург</th><th>Анестезиолог</th></tr>
+      ${r.ops.map((o, i) => `<tr><td>${i + 1}</td><td class="t">${hm(o.start)}–${hm(o.end)}${o.flags.length ? '<br><span style="color:var(--warn)">' + o.flags.join(', ') + '</span>' : ''}</td>
+        <td>${esc(o.id)}${o.reserve ? ' <span class="badge">резерв</span>' : ''}${o.room !== o.homeRoom ? ' <span class="badge">из зала ' + o.homeRoom + '</span>' : ''}</td>
+        <td>${esc(o.name)}</td><td>${esc(o.ageTxt)}</td><td>${esc(o.payRaw)}</td><td>${esc(o.opname)}</td><td class="t">${esc(o.anest)} ${hm(opDur(o))}</td><td>${esc(o.team)}</td><td>${esc(o.anesthFull)}</td></tr>`).join('')}
+      </table></div>` : ''}</div>`;
+  }).join('');
+  $('out').classList.remove('hide');
+}
+
+// ---------- настройки: UI ----------
+function renderSettings() {
+  $('crits').innerHTML = S.crits.map(([k, on], i) => `<div class="crit"><input type="checkbox" data-on="${i}" ${on ? 'checked' : ''}><span class="name">${CRIT_NAMES[k]}</span>
+    <button data-up="${i}" ${i ? '' : 'disabled'} aria-label="выше">↑</button><button data-dn="${i}" ${i < S.crits.length - 1 ? '' : 'disabled'} aria-label="ниже">↓</button></div>`).join('');
+  $('pays').innerHTML = S.pays.map((p, i) => `<div class="crit"><span class="name"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${PAY_COLORS[p]};margin-right:6px"></i>${i + 1}. ${p}</span>
+    <button data-pu="${i}" ${i ? '' : 'disabled'}>↑</button><button data-pd="${i}" ${i < S.pays.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('');
+  $('turn').value = S.turn; $('extra').checked = S.extra; $('resv').checked = S.resv; $('moveok').checked = S.moveok;
+}
+const swap = (a, i, j) => { [a[i], a[j]] = [a[j], a[i]]; };
+document.addEventListener('click', e => {
+  const d = e.target.dataset || {};
+  if (d.up) swap(S.crits, +d.up, +d.up - 1); else if (d.dn) swap(S.crits, +d.dn, +d.dn + 1);
+  else if (d.pu) swap(S.pays, +d.pu, +d.pu - 1); else if (d.pd) swap(S.pays, +d.pd, +d.pd + 1); else return;
+  changed();
+});
+document.addEventListener('change', e => {
+  const d = e.target.dataset || {};
+  if (d.on) { const c = S.crits[+d.on]; c[1] = e.target.checked;
+    if (c[1] && (c[0] === 'long' || c[0] === 'short')) S.crits.forEach(x => { if (x[0] === (c[0] === 'long' ? 'short' : 'long')) x[1] = false; }); }
+  else if (e.target.id === 'turn') S.turn = Math.max(0, +e.target.value || 0);
+  else if (['extra', 'resv', 'moveok'].includes(e.target.id)) S[e.target.id] = e.target.checked;
+  else return;
+  changed();
+});
+function changed() { save(); renderSettings(); if (PLAN) render(); }
+
+// ---------- загрузка ----------
+async function load(buf) {
+  try { PLAN = parseDocx(await unzipEntry(buf, 'word/document.xml')); MOVES = {}; TAB = 'all'; render(); }
+  catch (e) { alert(e.message || String(e)); }
+}
+$('file').onchange = e => { const f = e.target.files[0]; if (f) f.arrayBuffer().then(load); };
+const drop = $('drop');
+['dragover', 'dragenter'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('on'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('on'); }));
+drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) f.arrayBuffer().then(load); });
+
+// ---------- выгрузка для Word ----------
+$('dl').onclick = () => {
+  const R = compute();
+  let h = `<html><head><meta charset="utf-8"><style>body{font-family:'Times New Roman';font-size:11pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:3px;vertical-align:top}th{background:#eee}</style></head><body>`;
+  h += `<p><b>${esc(PLAN.title)}</b> — расписание по залам (рассчитано)</p>`;
+  for (const c of R.clinics) {
+    h += `<p><b>${esc(c.name)}</b></p><table><tr><th>№</th><th>Время</th><th>Ф.И.О. № и/б</th><th>Возраст</th><th>Вид оплаты</th><th>Диагноз</th><th>Название операции</th><th>Анестезия / длит.</th><th>Бригада</th><th>Анестезиолог</th></tr>`;
+    for (const r of c.rooms) {
+      h += `<tr><td colspan="10"><b>${r.num}-я операционная</b> (${hm(r.start)}–${hm(r.end)})</td></tr>`;
+      r.ops.forEach((o, i) => { h += `<tr><td>${r.num}-${i + 1}${o.reserve ? ' (резерв)' : ''}</td><td>${hm(o.start)}–${hm(o.end)}</td><td>${esc(o.fio)}</td><td>${esc(o.ageTxt)}</td><td>${esc(o.payRaw)}</td><td>${esc(o.dx)}</td><td>${esc(o.opname)}</td><td>${esc(o.timeTxt)}</td><td>${esc(o.team)}</td><td>${esc(o.anesthFull)}</td></tr>`; });
+    }
+    h += '</table>';
+  }
+  h += '</body></html>';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + h], {type: 'application/msword'}));
+  a.download = 'raspisanie-operbloka.doc'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+// ---------- пример (вымышленные пациенты) ----------
+$('demo').onclick = () => {
+  const row = (id, fio, age, pay, op, t, team, an) => ({id, fio, age, pay, op, t, team, an});
+  const R = [
+    ['ВЗРОСЛАЯ КЛИНИКА', 1, [row('1-1', 'Пациент А.А.', '27', 'ВМПвОМС', 'Гениопластика', 'кЭТН 1:30', 'Иванов', 'Орлова'), row('1-2', 'Пациент Б.Б.', '50', 'ОМС', 'Остеосинтез нижней челюсти', 'кЭТН 2:30', 'Петров', 'Орлова'),
+      row('1-3', 'Пациент В.В.', '44', 'ПМУ', 'Двучелюстная операция', 'кЭТН 5:30', 'Иванов', 'Орлова'), row('1-4', 'Пациент Г.Г.', '38', 'ОМС', 'Цистэктомия', 'кЭТН 2:00', 'Петров', 'Орлова')]],
+    ['ВЗРОСЛАЯ КЛИНИКА', 2, [row('2-1', 'Пациент Д.Д.', '12', 'ОМС', 'Цистэктомия', 'кЭТН 1:30', 'Сидоров', 'Волков'), row('2-2', 'Пациент Е.Е. с 11.00!!!', '35', 'ВМП', 'Артропластика ВНЧС', 'кЭТН 3:30', 'Сидоров', 'Волков')]],
+    ['ДЕТСКАЯ КЛИНИКА', 6, [row('6-1', 'Пациент Ж.Ж.', '16 л', 'ПМУ', 'Риносептопластика', 'ЭТН 5:00 + 1:10', 'Кузнецов', 'Зайцева'), row('6-2', 'Пациент З.З.', '9 л', 'ВМП в ОМС', 'Установка дистракционных аппаратов', 'ЭТН 3:00 + 1:10', 'Кузнецов', 'Зайцева'),
+      ]],
+    ['ДЕТСКАЯ КЛИНИКА', 7, [row('7-1', 'Пациент К.К.', '4 г', 'ОМС', 'Цистотомия', 'ЭТН 1:00 + 1:00', 'Смирнов', 'Морозов'), row('7-2', 'Пациент Л.Л.', '14 л', 'ВМП', 'Хирургически ассистированное расширение', 'ЭТН 2:30 + 1:10', 'Смирнов', 'Морозов'),
+      row('Р-1', 'Пациент И.И.', '7 л', 'ОМС', 'Костная пластика', 'ЭТН 2:00 + 1:10', 'Смирнов', 'Морозов')]],
+  ];
+  const plan = {title: 'ПРИМЕР (вымышленные пациенты) · План операций на четверг 03.12.2026', clinics: []};
+  for (const [cn, num, ops] of R) {
+    let c = plan.clinics.find(x => x.name === cn); if (!c) { c = {name: cn, rooms: []}; plan.clinics.push(c); }
+    const room = {num, title: num + 'я операционная', start: 510, end: 1200, ops: []};
+    for (const o of ops) { const p = parseOp([[o.id], [o.fio], [o.age], [''], [o.pay], [''], [''], [o.op], [o.t], [o.team], [o.an]], o.id); Object.assign(p, {room: num, homeRoom: num, clinic: cn}); room.ops.push(p); }
+    c.rooms.push(room);
+  }
+  PLAN = plan; MOVES = {}; TAB = 'all'; render();
+};
+
+renderSettings();
+</script>
+</body>
+</html>
