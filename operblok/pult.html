@@ -450,6 +450,8 @@ function parseHosp(t, planDate) {
 const NB = '(?<![А-Яа-яЁёA-Za-z])', NA = '(?![А-Яа-яЁёA-Za-z])';
 const INF_WORDS = /гепатит|сифилис|туберкул/i, INF_ABBR = new RegExp(`${NB}(ВИЧ|HIV|ВГС|ВГВ|HCV|HBV)${NA}|${NB}RW\\s*\\+|HBs\\s*Ag\\s*\\+|anti-?\\s*HCV\\s*\\+`);
 const INF_RE = {test: s => INF_WORDS.test(s) || INF_ABBR.test(s)};
+// гнойные («грязные») операции — независимо от возраста и оплаты идут самыми последними в зале
+const DIRTY_RE = /остеомиелит|абсцесс|флегмон|гнойн|нагноени|секвестр|гангрен|некротическ|вскрыти\S*\s+и\s+дренир|дренировани\S*\s+(?:гнойн|очаг|абсцесс|флегмон)/i;
 const SOM_WORDS = /гипертоническ\S*\s+болезн|артериальн\S*\s+гипертенз|сахарн\S*\s+диабет/i, SOM_ABBR = new RegExp(`${NB}(ГБ|СД|ИБС|АГ)${NA}`);
 const SOM_RE = {test: s => SOM_WORDS.test(s) || SOM_ABBR.test(s)};
 
@@ -563,6 +565,7 @@ function derive(o, date) {
   o.wish = parseWish(wishTxt);
   o.hungry = o.hungryForce ?? ((o.hospDate && dkey(o.hospDate) === dkey(date)) || o.wish.hungry);
   o.infection = o.infForce ?? INF_RE.test([o.dx, o.name, ...(o.fioRest || []), o.noExtra].join(' '));
+  o.dirty = o.dirtyForce ?? DIRTY_RE.test([o.dx, o.opname].join(' '));
   o.somatic = SOM_RE.test(o.dx || '');
   o.longStay = o.stay != null && o.stay >= S.longStay;
   o.hospFuture = o.hospDate && o.hospDate > date;
@@ -642,9 +645,11 @@ function wishBand(o, clin) {
   return [75, 65].filter(t => o.age < t).length + 10;
 }
 // «гость» — перенесён программой на стол другого отделения: там он без приоритета (кроме детей до года)
+// конец списка: обычные → с инфекцией → гнойные
+const lastRank = o => o.dirty ? 2 : o.infection ? 1 : 0;
 const isGuest = o => !!o.autoTo && roomDept(o.autoTo) !== 'общая' && roomDept(o.autoTo) !== o.srcDept && !(o.age != null && o.age < 1);
 function prioKey(o, clin) {
-  return [o.infection ? 1 : 0, isGuest(o) ? 1 : 0, band(o, clin), PAY_RANK[o.pay] ?? 4, o.longStay ? 0 : 1, o.somatic ? 0 : 1,
+  return [lastRank(o), isGuest(o) ? 1 : 0, band(o, clin), PAY_RANK[o.pay] ?? 4, o.longStay ? 0 : 1, o.somatic ? 0 : 1,
     (o.age ?? 99) < 18 ? (o.age ?? 99) : -(o.age ?? 0), durOf(o), o.hospDate ? +o.hospDate : 9e15, o.seq];
 }
 const cmpKey = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return 0; };
@@ -655,7 +660,7 @@ function autoOrder(R) {
   list.forEach(o => { o.wishConflict = null; });
   list.sort((a, b) => cmpKey(prioKey(a, clin), prioKey(b, clin)));
   // пожелания по очереди — только если не обгоняют пациентов с более высоким приоритетом по возрасту
-  for (const o of list.filter(o => o.wish.pos && !o.infection)) {
+  for (const o of list.filter(o => o.wish.pos && !lastRank(o))) {
     const cur = list.indexOf(o), want = Math.min(o.wish.pos - 1, list.length - 1);
     if (want < cur) {
       const jumped = list.slice(want, cur).filter(x => wishBand(x, clin) < wishBand(o, clin));
@@ -664,7 +669,8 @@ function autoOrder(R) {
     } else if (want > cur) { list.splice(cur, 1); list.splice(want, 0, o); }
   }
   for (const o of list.filter(o => o.wish.last && !o.wish.pos)) { list.splice(list.indexOf(o), 1); list.push(o); }
-  for (const o of list.filter(o => o.infection)) { list.splice(list.indexOf(o), 1); list.push(o); }
+  for (const o of list.filter(o => o.infection && !o.dirty)) { list.splice(list.indexOf(o), 1); list.push(o); }
+  for (const o of list.filter(o => o.dirty)) { list.splice(list.indexOf(o), 1); list.push(o); }
   R.ops = list.map(o => o.id);
 }
 
@@ -691,7 +697,7 @@ function bestSequence(D, R, ops, start, e1, e2) {
       if (o.wish.fb && e - (anOf(o) - anPre(o)) > o.wish.fb) c += 1000;
       if (e > e2) c += 800;
       if (o.hungry && i === 0) c += 300;
-      if (o.infection && ord.slice(i + 1).some(x => !x.infection)) c += 300;
+      if (ord.slice(i + 1).some(x => lastRank(x) < lastRank(o))) c += 3000; // инфекция и гнойные — только в конце
       if (o.wish.pos && !o.wishConflict) c += 60 * Math.abs(i + 1 - Math.min(o.wish.pos, n));
       if (o.wish.last && i !== n - 1) c += 60;
       for (let j = i + 1; j < n; j++) { if (rank.get(ord[j]) < rank.get(o)) c += 20; if (isGuest(o) && !isGuest(ord[j])) c += 100; } // гость — после хозяев стола
@@ -716,7 +722,7 @@ function timeRoom(D, R) {
   } else if (!R.manual) {
     order = []; const rest = [...ops]; let t = start;
     while (rest.length) {
-      const pool = rest.some(o => !o.infection) ? rest.filter(o => !o.infection) : rest;
+      const minR = Math.min(...rest.map(lastRank)); const pool = rest.filter(o => lastRank(o) === minR);
       let pick = pool.find(o => nbOf(o, start) <= t);
       if (!pick) pick = pool.reduce((m, o) => nbOf(o, start) < nbOf(m, start) ? o : m, pool[0]);
       const urgent = pool.find(o => o !== pick && o.wish.fb && nbOf(o, start) <= t && t + durOf(o) <= o.wish.fb && Math.max(t, nbOf(pick, start)) + durOf(pick) + S.turn + durOf(o) > o.wish.fb);
@@ -1020,6 +1026,7 @@ function checks(D) {
     if (o.longStay && !o.reserve) add('i', `Лежит ${o.stay} дн. — поставлен с приоритетом: ${nm(o)}.`, id);
     if (o.otherDays && o.otherDays.length) add('i', `Также стоит в плане на ${o.otherDays.join(', ')}: ${nm(o)}.`, id);
     if (o.infection && inPlan) add('i', `Инфекция — последним в зале: ${nm(o)}.`, id);
+    if (o.dirty && inPlan) add('i', `Гнойная операция — самой последней в зале: ${nm(o)}.`, id);
   }
   for (const id of D.notPlaced) { const o = P.ops[id]; add(protectedOp(o) ? 'e' : 'w', `${protectedOp(o) ? (o.pay === 'ПМУ' ? 'ПМУ' : 'Долго лежит') + ' и н' : 'Н'}е вошёл в план: ${nm(o)}, ${durTxt(durOf(o))}${o.npWhy ? ' — ' + o.npWhy : ''}. Перетащите в зал, в резерв или перенесите на другой день.`, id); }
   // пересечения людей
@@ -1241,7 +1248,7 @@ function renderTimeline(D) {
 function opRow(o, i, R, lst) {
   const flags = [
     o.hungry ? '<span class="fl hg">голодным</span>' : '', o.longStay ? `<span class="fl ls">лежит ${o.stay} дн.</span>` : '',
-    o.infection ? '<span class="fl inf">инфекция</span>' : '', o.somatic ? '<span class="fl som">ГБ/СД</span>' : '',
+    o.infection ? '<span class="fl inf">инфекция</span>' : '', o.dirty ? '<span class="fl inf">гнойная</span>' : '', o.somatic ? '<span class="fl som">ГБ/СД</span>' : '',
     o.autoTo && o.autoTo === R.n ? `<span class="fl mv">из зала ${o.autoFrom}</span>` : '', o.late ? '<span class="fl red">добавлен позже</span>' : '',
     o.over ? '<span class="fl inf">не помещается</span>' : ''].join('');
   const num = lst === 'reserve' ? 'Р-' + (i + 1) : R ? R.n + '-' + (i + 1) : '—';
@@ -1354,6 +1361,7 @@ function openEdit(id) {
     ${f('wishExtra', 'Пожелания (например: «2 очередь», «с 11:00», «консультации до 10:30», «до 17:00»)', [o.noExtra, o.anWish, o.wishExtra].filter(Boolean).join('; '), true)}
     <label class="chk"><input type="checkbox" data-c="hungryForce" ${o.hungry ? 'checked' : ''}> Поступит голодным (в день операции)</label>
     <label class="chk"><input type="checkbox" data-c="infForce" ${o.infection ? 'checked' : ''}> Инфекция (идёт последним)</label>
+    <label class="chk"><input type="checkbox" data-c="dirtyForce" ${o.dirty ? 'checked' : ''}> Гнойная («грязная») операция — самой последней</label>
     <div class="note" style="margin-top:10px">Расчёт: операция ${durTxt(o.main)} + наркоз ${durTxt(anOf(o))}${o.anPlan != null ? ' (как в плане)' : o.etn ? ' (в плане не указан — по настройке)' : ''}. Приоритет: ${roomClin(o.room || o.srcRoom) === 'Д' ? 'детская клиника — младше раньше' : 'взрослая — старше раньше'}, затем ${o.pay}${o.longStay ? ', лежит ' + o.stay + ' дн.' : ''}.</div>
   </div>
   <footer><button class="btn pri" id="dSave">Сохранить</button><button class="btn" id="dCancel">Закрыть</button><div class="sp"></div><button class="btn" id="dDel" title="Отменить операцию (в плане не будет)">Отменить операцию</button></footer>`;
@@ -1365,9 +1373,9 @@ function openEdit(id) {
     snap();
     $$('#drawer [data-k]').forEach(e => { const k = e.dataset.k; o[k] = k === 'fioRest' ? e.value.split('\n').map(s => s.trim()).filter(Boolean) : e.value; });
     o.noExtra = ''; o.anWish = '';
-    const hg = $('#drawer [data-c="hungryForce"]').checked, inf = $('#drawer [data-c="infForce"]').checked;
-    o.hungryForce = null; o.infForce = null; derive(o, D.date);
-    if (hg !== o.hungry) o.hungryForce = hg; if (inf !== o.infection) o.infForce = inf; derive(o, D.date);
+    const hg = $('#drawer [data-c="hungryForce"]').checked, inf = $('#drawer [data-c="infForce"]').checked, dir = $('#drawer [data-c="dirtyForce"]').checked;
+    o.hungryForce = null; o.infForce = null; o.dirtyForce = null; derive(o, D.date);
+    if (hg !== o.hungry) o.hungryForce = hg; if (inf !== o.infection) o.infForce = inf; if (dir !== o.dirty) o.dirtyForce = dir; derive(o, D.date);
     recompute(D); close(); render(); toast('Сохранено, время пересчитано');
   };
 }
@@ -1760,7 +1768,7 @@ function renderSettings() {
       ${inp('longStay', 'Долго лежит: с какого дня госпитализации ставить обязательно', 'number')}
       ${inp('lead', 'Поступает голодным: запас на приёмное и осмотры, мин', 'number', 'не первым в зале; если один — «подача к 9:30»')}
       <label><span>Переносить не влезающих в свободные залы автоматически</span><input type="checkbox" data-s="autoMove" ${S.autoMove ? 'checked' : ''} style="width:auto"></label>
-      <p class="note">Порядок: возраст → вид оплаты (ПМУ, затем ВМП и КА, ВМП в ОМС, ОМС) → долго лежит → ГБ/СД → короче раньше → дольше лежит. Инфекции — последними. ПМУ и долго лежащих программа не выкидывает из плана.</p>
+      <p class="note">Гнойные (остеомиелит, абсцесс, флегмона, вскрытие и дренирование…) — самыми последними, после инфекций. Порядок: возраст → вид оплаты (ПМУ, затем ВМП и КА, ВМП в ОМС, ОМС) → долго лежит → ГБ/СД → короче раньше → дольше лежит. Инфекции — последними. ПМУ и долго лежащих программа не выкидывает из плана.</p>
     </div>
     <div class="panel card"><h4>Залы</h4>
       ${[1,2,3,4,5,6,7].map(n => `<label><span>Зал ${n}</span><span><select data-room-c="${n}"><option value="В" ${S.rooms[n].c === 'В' ? 'selected' : ''}>взрослая</option><option value="Д" ${S.rooms[n].c === 'Д' ? 'selected' : ''}>детская</option></select> <input type="text" data-room-d="${n}" value="${esc(S.rooms[n].d)}" style="width:110px"></span></label>`).join('')}
@@ -1817,7 +1825,8 @@ function demo() {
         ['7-2', 'Пример Захар\n20002', '15 л', '05.12', 'ВМП', 'ДЧЛХ', 'Киста нижней челюсти', 'Цистэктомия', 'кЭТН 2:00', 'Козлова Г.Г.', 'Белов', {}],
         ['7-3', 'Пример Ирина\n20003\nСтрого 1 очередь — у хирурга консультации', '16 л', '06.12', 'ОМС', 'ДЧЛХ', 'Рубцовая деформация', 'Иссечение рубца', 'ЭТН 1:00 + 1:00', 'Козлова Г.Г.', 'Белов'],
         ['7-4', 'Пример Кирилл\n20004', '34', '02.12', 'ВМП/ОМС', 'РЧЛиПХ', 'Расщелина твёрдого нёба. Дефект альвеолярного отростка', 'Костная пластика альвеолярного отростка', 'кЭТН 2:30', 'Волков\nординатор', ''],
-        ['7-5', 'Пример Лилия\n20005', '10 л', '06.12', 'ОМС', 'ДЧЛХ', 'Короткая уздечка языка', 'Пластика уздечки', 'ЭТН 0:30 + 1:00', 'Морозов В.В.', 'Белов', {c: '0070C0'}]]}]},
+        ['7-5', 'Пример Лилия\n20005', '10 л', '06.12', 'ОМС', 'ДЧЛХ', 'Короткая уздечка языка', 'Пластика уздечки', 'ЭТН 0:30 + 1:00', 'Морозов В.В.', 'Белов', {c: '0070C0'}],
+        ['7-6', 'Пример Марк\n20006\n1 очередь', '1 г 6 м', '05.12', 'ПМУ', 'ДЧЛХ', 'Хронический остеомиелит нижней челюсти', 'Секвестрэктомия', 'ЭТН 1:00 + 1:00', 'Козлова Г.Г.', 'Белов']]}]},
       {...TUE, rooms: [{n: 7, resp: 'Морозов', ops: []}]}]],
     'ЧЛХ_4ЭТАЖ_пример.docx': ['ЧЛХ', [
       {...MON, rooms: [{n: 1, resp: 'Зайцев/Никитин', ops: [
