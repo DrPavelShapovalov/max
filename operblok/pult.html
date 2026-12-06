@@ -568,6 +568,7 @@ function derive(o, date) {
   o.hospFuture = o.hospDate && o.hospDate > date;
   o.team = o.team || '';
   o.people = peopleOf(o);
+  o.lead = o.people.find(p => !p.startsWith('анест.')) || null;
 }
 function peopleOf(o) {
   const out = [];
@@ -578,6 +579,9 @@ function peopleOf(o) {
   const a = String(o.anest || '').match(/[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?/); if (a) out.push('анест.' + a[0]);
   return [...new Set(out)];
 }
+// накладка — только если один и тот же человек ПЕРВЫЙ хирург в обеих операциях;
+// ассистентом (2-м, 3-м…) он может «размыться» и перейти в другой зал — это норма
+const sameLead = (o, x) => !!o.lead && o.lead === x.lead;
 const anOf = o => {
   if (o.anPlan != null) return S.anMode === 'plan' ? o.anPlan : S.intub + S.extub;
   if (o.etn) return S.anMode === 'plan' ? S.anDef : S.intub + S.extub;
@@ -749,14 +753,14 @@ function movedConflict(D) {
   const rs = Object.values(D.rooms);
   for (const R of rs) for (const id of R.ops) { const o = P.ops[id]; if (!o.autoTo) continue;
     for (const R2 of rs) if (R2.n !== R.n) for (const id2 of R2.ops) { const x = P.ops[id2];
-      if (o.start < x.end && x.start < o.end && o.people.some(p => !p.startsWith('анест.') && x.people.includes(p))) return true; } }
+      if (o.start < x.end && x.start < o.end && sameLead(o, x)) return true; } }
   return false;
 }
 function conflictsCount(D) {
   let c = 0; const rs = Object.values(D.rooms);
   for (const R of rs) for (const id of R.ops) { const o = P.ops[id];
     for (const R2 of rs) if (R2.n > R.n) for (const id2 of R2.ops) { const x = P.ops[id2];
-      if (o.start < x.end && x.start < o.end && o.people.some(p => !p.startsWith('анест.') && x.people.includes(p))) c++; } }
+      if (o.start < x.end && x.start < o.end && sameLead(o, x)) c++; } }
   return c;
 }
 function opValue(o) {
@@ -843,7 +847,7 @@ function optimize(D) {
 function personBusy(D, o, s, e, exceptRoom) {
   for (const R of Object.values(D.rooms)) {
     if (R.n === exceptRoom) continue;
-    for (const id of R.ops) { const x = P.ops[id]; if (x === o || x.start == null) continue; if (x.start < e && s < x.end && x.people.some(p => !p.startsWith('анест.') && o.people.includes(p))) return x; }
+    for (const id of R.ops) { const x = P.ops[id]; if (x === o || x.start == null) continue; if (x.start < e && s < x.end && sameLead(o, x)) return x; }
   }
   return null;
 }
@@ -860,7 +864,7 @@ function placeElsewhere(D, o, fromRoom, dry) {
     const last = R.ops.length ? Math.max(...R.ops.map(id => P.ops[id].end)) + S.turn : start;
     const s = Math.max(last, nbOf(o, start)), e = s + durOf(o);
     if (e > (R.shift === 'auto' ? e2 : dayBounds(D, +R.shift).end)) continue;
-    const pb = personBusy(D, o, s, e, R.n); if (pb) { why = `в свободное время хирург ${pb.people.filter(p => o.people.includes(p))[0]} занят в зале ${pb.room}`; continue; }
+    const pb = personBusy(D, o, s, e, R.n); if (pb) { why = `в свободное время хирург ${o.lead} оперирует (первым хирургом) в зале ${pb.room}`; continue; }
     R.ops.push(o.id); o.autoTo = R.n; autoOrder(R); timeRoom(D, R);
     if (R.ops.map(id => P.ops[id]).some(x => x.over || personBusy(D, x, x.start, x.end, R.n))) { R.ops = R.ops.filter(id => id !== o.id); o.autoTo = null; autoOrder(R); timeRoom(D, R); continue; }
     return true;
@@ -879,7 +883,7 @@ function resolveByTime(D) {
     const rs = Object.values(D.rooms);
     outer: for (const R of rs) for (const id of R.ops) { const o = P.ops[id];
       for (const R2 of rs) if (R2.n > R.n) for (const id2 of R2.ops) { const x = P.ops[id2];
-        const who = o.people.find(p => !p.startsWith('анест.') && x.people.includes(p));
+        const who = sameLead(o, x) ? o.lead : null;
         if (who && o.start < x.end && x.start < o.end && !tried.has(o.id + x.id)) { pair = [o, R, x, R2, who]; break outer; } } }
     if (!pair) return;
     const [o, R, x, R2, who] = pair; tried.add(o.id + x.id);
@@ -967,8 +971,8 @@ function checks(D) {
     const o = P.ops[id];
     for (const R2 of Object.values(D.rooms)) if (R2.n > R.n) for (const id2 of R2.ops) {
       const x = P.ops[id2]; if (!(o.start < x.end && x.start < o.end)) continue;
-      const both = o.people.filter(p => x.people.includes(p));
-      for (const p of both) { const k = p + R.n + R2.n; if (seen.has(k)) continue; seen.add(k); add(p.startsWith('анест.') ? 'w' : 'e', `${p.replace('анест.', 'Анестезиолог ')} одновременно в зале ${R.n} (${hm(o.start)}–${hm(o.end)}) и в зале ${R2.n} (${hm(x.start)}–${hm(x.end)}).`, id2); }
+      const both = [sameLead(o, x) ? o.lead : null, ...o.people.filter(p => p.startsWith('анест.') && x.people.includes(p))].filter(Boolean);
+      for (const p of both) { const k = p + R.n + R2.n; if (seen.has(k)) continue; seen.add(k); add(p.startsWith('анест.') ? 'w' : 'e', `${p.startsWith('анест.') ? p.replace('анест.', 'Анестезиолог ') : p + ' — первый хирург'} одновременно в зале ${R.n} (${hm(o.start)}–${hm(o.end)}) и в зале ${R2.n} (${hm(x.start)}–${hm(x.end)}).`, id2); }
     }
   }
   // дубли
