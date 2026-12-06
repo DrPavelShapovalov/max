@@ -531,7 +531,18 @@ function build(files) {
   const days = Object.values(dayMap).sort((a, b) => a.date - b.date);
   days.forEach((D, i) => { D.final = i === 0; });
   P = {files: files.map(f => ({fname: f.fname, dept: f.dept, days: f.days.length})), days, ops, chief, anest};
-  days.forEach(D => { dedupe(D); planDay(D); });
+  const placedEarlier = {};
+  days.forEach(D => {
+    dedupe(D);
+    for (const R of Object.values(D.rooms)) for (const lst of ['ops', 'reserve']) R[lst] = R[lst].filter(id => {
+      const o = P.ops[id], k = personKey(o) + '|' + normDx(o.dx).slice(0, 40), was = placedEarlier[k];
+      if (!was) return true;
+      D.dupLog.push({kept: id, keptRoom: R.n, removed: id, removedRoom: R.n, removedList: lst, removedDept: o.srcDept, crossDay: was});
+      return false;
+    });
+    planDay(D);
+    for (const R of Object.values(D.rooms)) for (const id of R.ops) { const o = P.ops[id]; placedEarlier[personKey(o) + '|' + normDx(o.dx).slice(0, 40)] = WD_SH[D.wd] + ' ' + dstr(D.date).slice(0, 5); }
+  });
   crossDay();
 }
 
@@ -611,7 +622,7 @@ function dedupe(D) {
 function band(o, clin) {
   if (o.age == null) return 999;
   const kb = bands(S.kidsBands), ab = bands(S.adultBands);
-  if (clin === 'Д') { if (o.age >= 18) return 500; return kb.length ? kb.filter(t => o.age >= t).length : Math.round(o.age * 12); }
+  if (clin === 'Д') { if (o.age >= 18) return 500 + (ab.length ? ab.filter(t => o.age < t).length : 150 - Math.floor(o.age)); return kb.length ? kb.filter(t => o.age >= t).length : Math.round(o.age * 12); } // взрослый в детском зале — после детей, среди взрослых старше раньше
   if (o.age < 18) return -200 + Math.round(o.age * 12) / 10; // ребёнок во взрослом зале — первым, младший раньше
   return ab.length ? ab.filter(t => o.age < t).length : 150 - Math.floor(o.age);
 }
@@ -623,7 +634,7 @@ function wishBand(o, clin) {
 }
 function prioKey(o, clin) {
   return [o.infection ? 1 : 0, band(o, clin), PAY_RANK[o.pay] ?? 4, o.longStay ? 0 : 1, o.somatic ? 0 : 1,
-    clin === 'Д' || (o.age ?? 99) < 18 ? (o.age ?? 99) : -(o.age ?? 0), durOf(o), o.hospDate ? +o.hospDate : 9e15, o.seq];
+    (o.age ?? 99) < 18 ? (o.age ?? 99) : -(o.age ?? 0), durOf(o), o.hospDate ? +o.hospDate : 9e15, o.seq];
 }
 const cmpKey = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return 0; };
 
@@ -650,7 +661,9 @@ function dayBounds(D, shift) {
   const fri = D.wd === 5;
   return {start: toMin(S.start), end: toMin(shift === 1 ? (fri ? S.f1 : S.s1) : (fri ? S.f2 : S.s2)), e1: toMin(fri ? S.f1 : S.s1), e2: toMin(fri ? S.f2 : S.s2)};
 }
-const nbOf = (o, start) => Math.max(o.wish.nb || 0, o.hungry ? start + S.lead : 0, start);
+const nbOf = (o, start) => Math.max(o.wish.nb || 0, o.hungry ? start + S.lead : 0, o.delay || 0, start);
+const ageClin = o => o.age == null ? null : o.age < 18 ? 'Д' : 'В';
+const roomAllowed = (o, n) => n === o.srcRoom || (o.wish && o.wish.room === n) || !ageClin(o) || roomClin(n) === ageClin(o);
 
 // расставить время в зале: при авто-порядке — «жадно» (кто может начать сейчас), при ручном — строго по списку
 function timeRoom(D, R) {
@@ -707,23 +720,6 @@ function planDay(D) {
   // 2) убранных — в залы со свободным временем, где хирург свободен (сначала самых приоритетных)
   cands.sort((a, b) => cmpKey(prioKey(a, roomClin(a.autoFrom)), prioKey(b, roomClin(b.autoFrom))));
   for (const o of cands) placeElsewhere(D, o, o.autoFrom);
-  // 3) не вошедшего вернуть в свой зал, если оттуда можно переставить другую операцию туда, где есть время и хирург свободен
-  for (const id of [...D.notPlaced]) {
-    const X = P.ops[id], R = D.rooms[X.autoFrom]; if (!R) continue;
-    for (const yid of [...R.ops]) {
-      const Y = P.ops[yid];
-      const saved = Object.values(D.rooms).map(r => [r, [...r.ops]]);
-      R.ops = R.ops.filter(z => z !== yid).concat(id); autoOrder(R); timeRoom(D, R);
-      const okR = !R.ops.some(z => P.ops[z].over || personBusy(D, P.ops[z], P.ops[z].start, P.ops[z].end, R.n));
-      if (okR && placeElsewhere(D, Y, R.n, true)) {
-        D.notPlaced = D.notPlaced.filter(z => z !== id); X.autoFrom = null; X.autoTo = null; X.npWhy = null; Y.autoFrom = R.n;
-        Object.values(D.rooms).forEach(r => { autoOrder(r); timeRoom(D, r); });
-        break;
-      }
-      saved.forEach(([r, ops]) => { r.ops = ops; }); Y.autoTo = null;
-      Object.values(D.rooms).forEach(r => { autoOrder(r); timeRoom(D, r); });
-    }
-  }
   optimize(D);
   settleNP(D);
 }
@@ -748,6 +744,13 @@ function loadSnap(D, s) {
   D.notPlaced = [...s.np];
   for (const [id, [f, t]] of Object.entries(s.mv)) if (P.ops[id]) { P.ops[id].autoFrom = f; P.ops[id].autoTo = t; }
   recompute(D);
+}
+function movedConflict(D) {
+  const rs = Object.values(D.rooms);
+  for (const R of rs) for (const id of R.ops) { const o = P.ops[id]; if (!o.autoTo) continue;
+    for (const R2 of rs) if (R2.n !== R.n) for (const id2 of R2.ops) { const x = P.ops[id2];
+      if (o.start < x.end && x.start < o.end && o.people.some(p => !p.startsWith('анест.') && x.people.includes(p))) return true; } }
+  return false;
 }
 function conflictsCount(D) {
   let c = 0; const rs = Object.values(D.rooms);
@@ -779,8 +782,14 @@ function evalDay(D) {
     }
   }
   score -= 40 * D.notPlaced.length;
+  for (const R of Object.values(D.rooms)) {
+    const own = roomDept(R.n); if (!own || own === 'общая') continue;
+    const hostOut = D.notPlaced.some(id => P.ops[id].srcRoom === R.n && P.ops[id].srcDept === own);
+    const guest = R.ops.some(id => P.ops[id].autoTo === R.n && P.ops[id].srcDept !== own);
+    if (hostOut && guest) score -= 120;
+  }
   const conf = conflictsCount(D);
-  return {valid: over === 0, score: Math.round(score - conf * 1000), ops, util: avail ? Math.round(100 * busy / avail) : 0, rooms2, conf, foreign, moved, np: D.notPlaced.length};
+  return {valid: over === 0, score: Math.round(score), ops, util: avail ? Math.round(100 * busy / avail) : 0, rooms2, conf, foreign, moved, np: D.notPlaced.length};
 }
 const shortNm = o => `${(o.name || '').split(' ')[0] || 'пациент'} (${ageShort(o)})`;
 function optimize(D) {
@@ -793,20 +802,22 @@ function optimize(D) {
       const X = P.ops[id], home = X.autoFrom || X.srcRoom;
       const vars = [{desc: `оставить вне основного плана — в резерв зала ${home}`, snap: curSnap, ev: cur, keep: true}];
       for (const R of Object.values(D.rooms)) {
-        if (R.manual) continue;
+        if (R.manual || !roomAllowed(X, R.n)) continue;
         const put = () => { loadSnap(D, curSnap); D.notPlaced = D.notPlaced.filter(z => z !== id); X.autoFrom = home; X.autoTo = R.n; };
         put(); R.ops.push(id); recompute(D);
         let ev = evalDay(D);
-        if (ev.valid && ev.conf <= cur.conf) vars.push({desc: `поставить в зал ${R.n}${R.n === X.srcRoom ? ' (свой)' : roomDept(R.n) !== X.srcDept && roomDept(R.n) !== 'общая' ? ' — чужой стол (' + roomDept(R.n) + ')' : ''}`, snap: snapDay(D), ev});
+        if (ev.valid && ev.conf <= cur.conf && !movedConflict(D)) vars.push({desc: `поставить в зал ${R.n}${R.n === X.srcRoom ? ' (свой)' : roomDept(R.n) !== X.srcDept && roomDept(R.n) !== 'общая' ? ' — чужой стол (' + roomDept(R.n) + ')' : ''}`, snap: snapDay(D), ev});
         for (const yid of curSnap.rooms[R.n].ops) {
           const Y = P.ops[yid]; if (Y.pay === 'ПМУ') continue;
           put(); R.ops = R.ops.filter(z => z !== yid); R.ops.push(id); recompute(D);
           if (R.ops.some(z => P.ops[z].over)) continue;
           const yFrom = Y.autoFrom, yTo = Y.autoTo; Y.autoFrom = R.n;
           const placed = placeElsewhere(D, Y, R.n, true);
+          // вытеснить в резерв можно только того, кто ниже по правилам очерёдности (возраст → оплата → сколько лежит)
+          if (!placed && cmpKey(prioKey(Y, roomClin(R.n)), prioKey(X, roomClin(R.n))) <= 0) { Y.autoFrom = yFrom; Y.autoTo = yTo; continue; }
           if (!placed) D.notPlaced.push(yid);
           recompute(D); ev = evalDay(D);
-          if (ev.valid && ev.conf <= cur.conf) vars.push({desc: placed ? `в зал ${R.n}, а ${shortNm(Y)} перенести в зал ${Y.autoTo}` : `в зал ${R.n} вместо ${shortNm(Y)} (тот — в резерв)`, snap: snapDay(D), ev});
+          if (ev.valid && ev.conf <= cur.conf && !movedConflict(D)) vars.push({desc: placed ? `в зал ${R.n}, а ${shortNm(Y)} перенести в зал ${Y.autoTo}` : `в зал ${R.n} вместо ${shortNm(Y)} (тот — в резерв)`, snap: snapDay(D), ev});
           Y.autoFrom = yFrom; Y.autoTo = yTo;
         }
       }
@@ -840,7 +851,7 @@ function placeElsewhere(D, o, fromRoom, dry) {
   const want = o.wish.room ? [o.wish.room] : [];
   const fromClin = roomClin(fromRoom);
   const childFirst = o.age != null && o.age < 18 ? 'Д' : 'В';
-  const rooms = Object.values(D.rooms).filter(R => R.n !== fromRoom && (roomClin(R.n) === fromClin || roomClin(R.n) === childFirst || want.includes(R.n)))
+  const rooms = Object.values(D.rooms).filter(R => R.n !== fromRoom && roomAllowed(o, R.n))
     .sort((a, b) => (want.includes(a.n) ? -1 : 0) - (want.includes(b.n) ? -1 : 0) || (roomClin(a.n) === fromClin ? 0 : 1) - (roomClin(b.n) === fromClin ? 0 : 1) || (roomClin(a.n) === childFirst ? 0 : 1) - (roomClin(b.n) === childFirst ? 0 : 1) || b.free - a.free);
   let why = 'нет зала со свободным временем до конца 2-й смены';
   for (const R of rooms) {
@@ -860,9 +871,36 @@ function placeElsewhere(D, o, fromRoom, dry) {
   return false;
 }
 
+// ---------- хирург нужен в двух залах сразу → начало операции в одном из залов сдвигаем, пока он не освободится ----------
+function resolveByTime(D) {
+  const tried = new Set();
+  for (let k = 0; k < 20; k++) {
+    let pair = null;
+    const rs = Object.values(D.rooms);
+    outer: for (const R of rs) for (const id of R.ops) { const o = P.ops[id];
+      for (const R2 of rs) if (R2.n > R.n) for (const id2 of R2.ops) { const x = P.ops[id2];
+        const who = o.people.find(p => !p.startsWith('анест.') && x.people.includes(p));
+        if (who && o.start < x.end && x.start < o.end && !tried.has(o.id + x.id)) { pair = [o, R, x, R2, who]; break outer; } } }
+    if (!pair) return;
+    const [o, R, x, R2, who] = pair; tried.add(o.id + x.id);
+    // сдвигаем ту, что начинается позже (при равенстве — менее приоритетную)
+    let [first, later, Rl] = o.start < x.start ? [o, x, R2] : x.start < o.start ? [x, o, R] : (cmpKey(prioKey(o, roomClin(R.n)), prioKey(x, roomClin(R2.n))) <= 0 ? [o, x, R2] : [x, o, R]);
+    const before = conflictsCount(D);
+    const tryDelay = (op, other, room) => {
+      const old = [op.delay, op.delayBy]; op.delay = other.end; op.delayBy = {who, room: other.room, until: other.end};
+      timeRoom(D, room);
+      if (room.ops.some(z => P.ops[z].over) || conflictsCount(D) >= before) { op.delay = old[0]; op.delayBy = old[1]; timeRoom(D, room); return false; }
+      return true;
+    };
+    if (!tryDelay(later, first, Rl)) tryDelay(first, later, Rl === R ? R2 : R);
+  }
+}
+
 // ---------- пересчёт без переносов (после ручных правок) ----------
 function recompute(D) {
+  allIds(D).forEach(id => { P.ops[id].delay = 0; P.ops[id].delayBy = null; });
   for (const R of Object.values(D.rooms)) { if (!R.manual) autoOrder(R); timeRoom(D, R); }
+  resolveByTime(D);
   D.notPlaced.forEach(id => { const o = P.ops[id]; o.room = null; o.start = o.end = null; o.over = false; });
 }
 function crossDay() {
@@ -915,8 +953,9 @@ function checks(D) {
     if (inPlan && o.wish.room && o.room !== o.wish.room) add('i', `Просят ${o.wish.room}-ю операционную: ${nm(o)}.`, id, [{t: `→ в зал ${o.wish.room}`, f: () => moveOp(id, o.wish.room, 'ops')}]);
     if (o.autoFrom && o.autoTo && inPlan) add('s', `Программа перенесла из зала ${o.autoFrom} в зал ${o.autoTo} (в зале ${o.autoFrom} не помещался): ${nm(o)}.`, id, [{t: `↩ вернуть в зал ${o.autoFrom}`, f: () => moveOp(id, o.autoFrom, 'ops')}]);
     if (o.wasNP && !inPlan) add(o.pay === 'ПМУ' ? 'e' : 'w', `Не вошёл в основной план — поставлен в резерв зала ${o.room}${o.npWhy ? ' (' + o.npWhy + ')' : ''}: ${nm(o)}. Варианты — в блоке «Мозг».`, id);
+    if (inPlan && o.delayBy && o.start >= o.delayBy.until) add('s', `Начало сдвинуто к ${hm(o.start)}: хирург ${o.delayBy.who} до ${hm(o.delayBy.until)} занят в зале ${o.delayBy.room} — ${nm(o)}.`, id);
     if (o.hungry && inPlan) add('i', `Поступит голодным, подача к ${hm(o.start)}: ${nm(o)}.`, id);
-    if (inPlan && o.nbWait) add('i', `Зал ${o.room} ждёт пациента до ${hm(o.start)} (${o.hungry ? 'поступает голодным' : 'пожелание «' + o.wish.text + '»'}): ${nm(o)}.`, id);
+    if (inPlan && o.nbWait && !(o.delayBy && o.start >= o.delayBy.until)) add('i', `Зал ${o.room} ждёт пациента до ${hm(o.start)} (${o.hungry ? 'поступает голодным' : 'пожелание «' + o.wish.text + '»'}): ${nm(o)}.`, id);
     if (o.longStay && !o.reserve) add('i', `Лежит ${o.stay} дн. — поставлен с приоритетом: ${nm(o)}.`, id);
     if (o.otherDays && o.otherDays.length) add('i', `Также стоит в плане на ${o.otherDays.join(', ')}: ${nm(o)}.`, id);
     if (o.infection && inPlan) add('i', `Инфекция — последним в зале: ${nm(o)}.`, id);
@@ -933,7 +972,7 @@ function checks(D) {
     }
   }
   // дубли
-  for (const d of D.dupLog) { const o = P.ops[d.kept]; add('s', `Дубль убран: ${nm(o)} стоял в зале ${d.keptRoom} и в зале ${d.removedRoom} (${d.removedDept}) — оставлен в зале ${d.keptRoom}.`, d.kept, [{t: `оставить в зале ${d.removedRoom}`, f: () => swapDup(d)}]); }
+  for (const d of D.dupLog) { const o = P.ops[d.kept]; if (d.crossDay) { add('s', `Убран из плана этого дня — уже стоит в основном плане на ${d.crossDay}: ${nm(o)} (было: зал ${d.removedRoom}, ${d.removedDept}).`, null, [{t: 'вернуть в этот день', f: () => { snap(); curDay().rooms[d.removedRoom][d.removedList].push(d.kept); curDay().dupLog = curDay().dupLog.filter(z => z !== d); recompute(curDay()); render(); }}]); continue; } add('s', `Дубль убран: ${nm(o)} стоял в зале ${d.keptRoom} и в зале ${d.removedRoom} (${d.removedDept}) — оставлен в зале ${d.keptRoom}.`, d.kept, [{t: `оставить в зале ${d.removedRoom}`, f: () => swapDup(d)}]); }
   // одинаковое ФИО при разных данных
   const byName = {};
   allIds(D).forEach(id => { const k = personKey(P.ops[id]); if (k.length > 5) (byName[k] = byName[k] || []).push(id); });
