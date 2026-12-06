@@ -997,7 +997,7 @@ function dayStats(D) {
   const st = {date: D.key, wd: D.wd, final: !!D.final, ops: inPlan.length,
     byClin: {'В': 0, 'Д': 0}, byDept: {}, byPay: {}, surg: 0, busy: 0, avail: 0, idle: 0, roomsUsed: used.length, roomsIdle: rs.length - used.length,
     rooms2: used.filter(R => R.shiftUsed === 2).length, pmu: 0, hungry: 0, longStay: 0, reserve: rs.reduce((a, R) => a + R.reserve.length, 0),
-    notPlaced: D.notPlaced.length, cancelled: D.cancelled.length, dups: D.dupLog.length, over: inPlan.filter(o => o.over).length, conflicts: 0, firstStart: 0, byRoom: {}};
+    notPlaced: rs.reduce((a, R) => a + R.reserve.filter(id => P.ops[id].wasNP).length, 0) + D.notPlaced.length, cancelled: D.cancelled.length, dups: D.dupLog.length, over: inPlan.filter(o => o.over).length, conflicts: 0, firstStart: 0, byRoom: {}};
   for (const o of inPlan) {
     st.byClin[roomClin(o.room)]++; const d = o.srcDept || roomDept(o.room) || '—'; st.byDept[d] = (st.byDept[d] || 0) + 1; st.byPay[o.pay] = (st.byPay[o.pay] || 0) + 1;
     st.surg += o.main || 0; st.busy += durOf(o); if (o.pay === 'ПМУ') st.pmu++; if (o.hungry) st.hungry++; if (o.longStay) st.longStay++;
@@ -1026,13 +1026,14 @@ function moveOp(id, room, list, beforeId) {
   const [R0] = findLoc(D, id);
   detach(D, id);
   const o = P.ops[id];
-  if (room == null || list === 'np') { D.notPlaced.push(id); }
+  if (room == null || list === 'np') { const Rr = R0 || D.rooms[o.srcRoom]; Rr.reserve.unshift(id); o.reserve = true; o.wasNP = true; } // вне плана не бывает — сразу в резерв
   else {
     const R = D.rooms[room]; const arr = R[list];
     const i = beforeId ? arr.indexOf(beforeId) : -1;
     if (i >= 0) arr.splice(i, 0, id); else arr.push(id);
     if (list === 'ops' && beforeId !== undefined) R.manual = true;
     o.reserve = list === 'reserve';
+    if (list === 'ops') o.wasNP = false;
   }
   if (R0 && R0.n !== room) { o.autoFrom = null; o.autoTo = null; }
   recompute(D); render();
@@ -1119,7 +1120,7 @@ function renderKpis(D, st) {
     k(st.rooms2, 'залов во 2-ю смену', st.rooms2 ? 'warn' : ''),
     k(st.pmu, 'ПМУ'),
     k(st.reserve, 'в резерве', st.reserve ? '' : 'warn'),
-    k(st.notPlaced, 'не вошли', st.notPlaced ? 'bad' : 'good'),
+    k(st.notPlaced, 'не вошли — стоят в резерве', st.notPlaced ? 'warn' : 'good'),
     k(st.conflicts, 'ошибок / пересечений', st.conflicts ? 'bad' : 'good'),
   ].join('');
 }
@@ -1193,7 +1194,7 @@ function opRow(o, i, R, lst) {
     <td class="sub">${esc(o.timeTxt)}</td>
     <td class="sub">${esc(String(o.team).replace(/\n/g, ', '))}${o.anest ? '<br>анест.: ' + esc(o.anest) : ''}</td>
     <td class="act"><button data-a="up" title="выше">▲</button><button data-a="dn" title="ниже">▼</button><button data-a="ed" title="редактировать">✎</button>
-      <select class="mini" data-a="mv" title="перенести"><option value="">→</option>${[1,2,3,4,5,6,7].filter(n => !R || n !== R.n).map(n => `<option value="${n}">зал ${n}</option>`).join('')}${lst !== 'reserve' ? '<option value="res">в резерв</option>' : '<option value="ops">в план</option>'}<option value="np">не ставить</option><option value="cx">отменить</option></select></td>
+      <select class="mini" data-a="mv" title="перенести"><option value="">→</option>${[1,2,3,4,5,6,7].filter(n => !R || n !== R.n).map(n => `<option value="${n}">зал ${n}</option>`).join('')}${lst !== 'reserve' ? '<option value="res">в резерв</option>' : '<option value="ops">в план</option>'}<option value="cx">отменить</option></select></td>
   </tr>`;
 }
 const TH = '<tr><th>№</th><th>время</th><th>пациент</th><th>оплата</th><th>операция / диагноз</th><th>анест. / длит.</th><th>бригада</th><th></th></tr>';
@@ -1648,7 +1649,7 @@ function renderStats() {
   const sumObj = (arr, k) => arr.reduce((acc, x) => { for (const [kk, v] of Object.entries(x[k] || {})) acc[kk] = (acc[kk] || 0) + v; return acc; }, {});
   const tbl = (obj, tot) => `<table class="st">${Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v}</td><td style="width:45%"><div class="bar" style="width:${tot ? Math.round(100 * v / tot) : 0}%"></div></td><td class="n">${tot ? Math.round(100 * v / tot) : 0}%</td></tr>`).join('') || '<tr><td class="sub">нет данных</td></tr>'}</table>`;
   const curCard = cur ? `<div class="panel card"><h4>Текущий день · ${WD_SH[cur.wd]} ${cur.date.split('-').reverse().join('.')}</h4><table class="st">
-    ${[['Операций в плане', cur.ops], ['Взрослая / детская клиника', cur.byClin['В'] + ' / ' + cur.byClin['Д']], ['Чистое операционное время', hm(cur.surg)], ['Время залов с наркозом', hm(cur.busy)], ['Загрузка задействованных залов', cur.util + '%'], ['Простой в задействованных залах', hm(cur.idle)], ['Залов задействовано / без операций', cur.roomsUsed + ' / ' + cur.roomsIdle], ['Залов во 2-ю смену', cur.rooms2], ['ПМУ', cur.pmu], ['Поступят голодными', cur.hungry], ['Лежат ≥ ' + S.longStay + ' дн.', cur.longStay], ['В резерве', cur.reserve], ['Не вошли в план', cur.notPlaced], ['Отменено отделениями', cur.cancelled], ['Дублей убрано', cur.dups]].map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('')}
+    ${[['Операций в плане', cur.ops], ['Взрослая / детская клиника', cur.byClin['В'] + ' / ' + cur.byClin['Д']], ['Чистое операционное время', hm(cur.surg)], ['Время залов с наркозом', hm(cur.busy)], ['Загрузка задействованных залов', cur.util + '%'], ['Простой в задействованных залах', hm(cur.idle)], ['Залов задействовано / без операций', cur.roomsUsed + ' / ' + cur.roomsIdle], ['Залов во 2-ю смену', cur.rooms2], ['ПМУ', cur.pmu], ['Поступят голодными', cur.hungry], ['Лежат ≥ ' + S.longStay + ' дн.', cur.longStay], ['В резерве', cur.reserve], ['Не вошли — поставлены в резерв', cur.notPlaced], ['Отменено отделениями', cur.cancelled], ['Дублей убрано', cur.dups]].map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('')}
     </table><div style="margin-top:8px"><h4>По видам оплаты</h4>${tbl(cur.byPay, cur.ops)}</div><div style="margin-top:8px"><h4>По отделениям</h4>${tbl(cur.byDept, cur.ops)}</div><div style="margin-top:8px"><h4>Загрузка залов, %</h4>${tbl(Object.fromEntries(Object.entries(cur.byRoom).map(([k, v]) => ['зал ' + k, v])), 100)}</div></div>` : `<div class="panel card"><h4>Текущий день</h4><p class="note">Загрузите планы отделений.</p></div>`;
   const byWd = [1,2,3,4,5].map(w => { const a = fin.filter(x => x.wd === w); return [WD_SH[w], a.length, avg(a, x => x.ops).toFixed(1), Math.round(avg(a, x => x.util)) + '%', avg(a, x => x.rooms2).toFixed(1)]; });
   const last = fin.slice(-30), maxOps = Math.max(1, ...last.map(x => x.ops));
