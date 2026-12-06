@@ -1,0 +1,1566 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Пульт оперблока</title>
+<style>
+:root{
+  --bg:#0b1117; --grid:#111a22; --panel:#121b24; --panel2:#17222d; --line:#233140; --line2:#2e3f50;
+  --tx:#dfe8f0; --tx2:#93a6b8; --tx3:#62778a;
+  --cy:#39d0c8; --am:#f2b33d; --rd:#ff5f5f; --gr:#4fd18b; --pu:#b48cff; --bl:#5fa8ff;
+  --pmu:#2f8f5b; --vmp:#3a6fb0; --vmpo:#5b5fb5; --oms:#6b7785; --ka:#2f7fa0; --unk:#8a5a2a;
+  --mono:"JetBrains Mono","Cascadia Mono","Consolas","SF Mono","Roboto Mono",monospace;
+  --sans:"Segoe UI",system-ui,-apple-system,"Roboto","Helvetica Neue",Arial,sans-serif;
+}
+:root[data-theme="light"]{
+  --bg:#eef2f5; --grid:#e3e9ee; --panel:#ffffff; --panel2:#f5f8fa; --line:#d5dee6; --line2:#c3cfda;
+  --tx:#14202b; --tx2:#4c5f70; --tx3:#7d8e9d; --cy:#0e8f89; --am:#b27a08; --rd:#d43c3c; --gr:#1f9a5a; --pu:#7a4fd0; --bl:#2c6fc9;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 var(--sans)}
+body{background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+.mono{font-family:var(--mono)}
+header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;padding:10px 18px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--mono);letter-spacing:.08em}
+.logo b{font-size:17px;color:var(--tx)}
+.logo i{font-style:normal;color:var(--cy)}
+.logo small{display:block;color:var(--tx3);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase}
+.logo svg{flex:none}
+nav.tabs{display:flex;gap:4px;margin-left:12px}
+nav.tabs button{background:none;border:1px solid transparent;border-radius:6px;padding:6px 12px;color:var(--tx2);cursor:pointer;font-family:var(--mono);font-size:12.5px;letter-spacing:.06em;text-transform:uppercase}
+nav.tabs button.on{border-color:var(--line2);color:var(--tx);background:var(--panel)}
+.sp{flex:1}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--cy)}
+.btn.pri{background:var(--cy);border-color:var(--cy);color:#04211f;font-weight:600}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.sm{padding:3px 8px;font-size:12.5px;border-radius:6px}
+.btn.ghost{background:none}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+main{padding:16px 18px 80px;max-width:1720px;margin:0 auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.drop{border:1.5px dashed var(--line2);border-radius:12px;padding:34px 20px;text-align:center;background:var(--panel)}
+.drop.hot{border-color:var(--cy);background:var(--panel2)}
+.drop h2{margin:0 0 6px;font:600 20px var(--sans)}
+.drop p{margin:4px 0;color:var(--tx2)}
+.files{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;justify-content:center}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:var(--panel2);border-radius:999px;padding:3px 10px;font-size:12.5px}
+.chip.ok{border-color:color-mix(in srgb,var(--gr) 55%,var(--line2))}
+.daybar{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;margin:14px 0}
+.day{border:1px solid var(--line2);background:var(--panel);border-radius:9px;padding:7px 12px;cursor:pointer;min-width:132px}
+.day.on{border-color:var(--cy);box-shadow:0 0 0 1px var(--cy) inset}
+.day .d{font-family:var(--mono);font-size:15px}
+.day .w{font-size:11px;color:var(--tx2);text-transform:uppercase;letter-spacing:.08em}
+.tag{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;border-radius:4px;padding:1px 6px;border:1px solid currentColor}
+.tag.fin{color:var(--gr)} .tag.pre{color:var(--am)} .tag.san{color:var(--tx3)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
+.kpi .v{font-family:var(--mono);font-size:22px;line-height:1.1}
+.kpi .l{font-size:11.5px;color:var(--tx2)}
+.kpi.warn .v{color:var(--am)} .kpi.bad .v{color:var(--rd)} .kpi.good .v{color:var(--gr)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;align-items:start}
+@media (max-width:1200px){.grid2{grid-template-columns:1fr}}
+.sec-h{display:flex;align-items:center;gap:10px;margin:2px 0 8px;font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--tx2)}
+.sec-h::after{content:"";flex:1;height:1px;background:var(--line)}
+/* timeline */
+.tl{padding:10px 12px 12px;margin-bottom:12px;overflow-x:auto}
+.tl-in{min-width:900px;position:relative}
+.tl-axis{position:relative;height:20px;margin-left:92px;font-family:var(--mono);font-size:10.5px;color:var(--tx3)}
+.tl-axis span{position:absolute;transform:translateX(-50%)}
+.tl-row{display:flex;align-items:center;height:34px;border-top:1px solid var(--line)}
+.tl-lab{width:92px;flex:none;font-family:var(--mono);font-size:12px;color:var(--tx2)}
+.tl-lab b{color:var(--tx);font-size:13px}
+.tl-track{position:relative;flex:1;height:26px}
+.tl-shift{position:absolute;top:-4px;bottom:-4px;border-left:1px dashed var(--line2)}
+.tl-shift.s1{border-color:color-mix(in srgb,var(--am) 60%,transparent)}
+.tl-shift.s2{border-color:color-mix(in srgb,var(--rd) 60%,transparent)}
+.tl-open{position:absolute;top:3px;bottom:3px;background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--tx3) 12%,transparent) 6px 7px);border-radius:4px}
+.blk{position:absolute;top:2px;bottom:2px;border-radius:5px;overflow:hidden;cursor:pointer;font-size:11px;line-height:22px;padding:0 5px;white-space:nowrap;color:#fff;border:1px solid rgba(255,255,255,.18)}
+.blk .an{position:absolute;top:0;bottom:0;background:rgba(0,0,0,.28)}
+.blk span{position:relative}
+.blk.over{outline:2px solid var(--rd);outline-offset:-1px}
+.blk.sel{outline:2px solid var(--cy);outline-offset:1px}
+/* rooms */
+.clin{margin:6px 0 14px}
+.room{margin-bottom:12px;overflow:hidden}
+.room-h{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--panel2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.room-n{font-family:var(--mono);font-size:20px;color:var(--cy);min-width:34px}
+.room-t{font-weight:600}
+.room-s{font-size:12px;color:var(--tx2)}
+.load{width:160px;height:8px;background:var(--line);border-radius:5px;overflow:hidden;position:relative}
+.load i{position:absolute;left:0;top:0;bottom:0;background:var(--gr)}
+.load.warn i{background:var(--am)} .load.bad i{background:var(--rd)}
+select.mini{background:var(--panel);border:1px solid var(--line2);border-radius:6px;padding:2px 6px;font-size:12.5px}
+table.ops{width:100%;border-collapse:collapse}
+table.ops th{font:500 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--tx3);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.ops td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:13px}
+table.ops tr.op:hover td{background:color-mix(in srgb,var(--cy) 5%,transparent)}
+table.ops tr.op.sel td{background:color-mix(in srgb,var(--cy) 10%,transparent)}
+table.ops tr.over td{background:color-mix(in srgb,var(--rd) 9%,transparent)}
+table.ops tr.res td{opacity:.8}
+table.ops tr.drag-over td{border-top:2px solid var(--cy)}
+td.no{font-family:var(--mono);white-space:nowrap;color:var(--tx2);cursor:grab}
+td.tm{font-family:var(--mono);white-space:nowrap}
+td.tm small{display:block;color:var(--tx3)}
+.nm{font-weight:600}
+.sub{color:var(--tx2);font-size:12px}
+.wish{color:var(--rd);font-size:12px}
+.pay{display:inline-block;border-radius:4px;padding:0 6px;font:600 11.5px var(--mono);color:#fff;white-space:nowrap}
+.flags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+.fl{font:600 10.5px var(--mono);border-radius:4px;padding:0 5px;border:1px solid currentColor;white-space:nowrap}
+.fl.hg{color:var(--pu)} .fl.ls{color:var(--am)} .fl.inf{color:var(--rd)} .fl.som{color:var(--bl)} .fl.mv{color:var(--cy)} .fl.red{color:var(--rd)}
+td.act{white-space:nowrap;text-align:right}
+td.act button{background:none;border:1px solid transparent;border-radius:5px;padding:1px 5px;cursor:pointer;color:var(--tx2)}
+td.act button:hover{border-color:var(--line2);color:var(--tx)}
+.room-foot{display:flex;gap:8px;padding:7px 12px;flex-wrap:wrap;align-items:center;color:var(--tx2);font-size:12.5px}
+.empty{padding:12px;color:var(--tx3);font-size:12.5px}
+.drop-room{min-height:6px}
+.drop-room.drag-over{outline:2px dashed var(--cy);outline-offset:-4px}
+/* alerts */
+.alerts{padding:10px;max-height:calc(100vh - 140px);overflow:auto;position:sticky;top:64px}
+.al{display:flex;gap:8px;padding:7px 8px;border-radius:7px;border:1px solid var(--line);margin-bottom:6px;font-size:12.8px;cursor:pointer;background:var(--panel2)}
+.al:hover{border-color:var(--line2)}
+.al .ic{flex:none;width:8px;border-radius:3px}
+.al.e .ic{background:var(--rd)} .al.w .ic{background:var(--am)} .al.i .ic{background:var(--bl)} .al.s .ic{background:var(--gr)}
+.al .act{margin-top:4px;display:flex;gap:6px;flex-wrap:wrap}
+.filt{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.filt button{font:11.5px var(--mono);padding:2px 8px;border-radius:999px;border:1px solid var(--line2);background:none;cursor:pointer;color:var(--tx2)}
+.filt button.on{color:var(--tx);border-color:var(--cy)}
+/* drawer */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100vw);background:var(--panel);border-left:1px solid var(--line2);z-index:40;transform:translateX(105%);transition:transform .18s;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.drawer .body{padding:12px 16px;overflow:auto;flex:1}
+.drawer footer{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px}
+.fld{display:block;margin-bottom:10px}
+.fld span{display:block;font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);margin-bottom:3px}
+.fld input,.fld textarea,.fld select{width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:6px 8px}
+.fld textarea{min-height:56px;resize:vertical}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.chk{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.shade{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:35;display:none}
+.shade.on{display:block}
+.modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;width:min(620px,94vw);max-height:88vh;overflow:auto;display:none;padding:18px}
+.modal.on{display:block}
+.modal h3{margin:0 0 10px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--cy);padding:9px 16px;border-radius:9px;z-index:60;display:none;max-width:90vw}
+.toast.on{display:block}
+/* stats + settings */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.card{padding:12px 14px}
+.card h4{margin:0 0 8px;font:600 13px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--tx2)}
+table.st{width:100%;border-collapse:collapse;font-size:13px}
+table.st td,table.st th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
+table.st th{font:500 11px var(--mono);color:var(--tx3);text-transform:uppercase}
+table.st td.n{font-family:var(--mono);text-align:right}
+.bar{height:8px;border-radius:4px;background:var(--cy)}
+.note{color:var(--tx2);font-size:12.5px}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.set .card label{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:6px 0;font-size:13px}
+.set input[type=text],.set input[type=number],.set select{background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:4px 7px;width:150px}
+.week{overflow-x:auto;padding:10px;margin-bottom:12px}
+table.wk{border-collapse:collapse;width:100%;min-width:760px}
+table.wk td,table.wk th{border-bottom:1px solid var(--line);padding:5px 8px;font-size:12.5px}
+table.wk th{font:500 11px var(--mono);color:var(--tx3);text-transform:uppercase;text-align:left}
+.cellbar{position:relative;height:16px;background:var(--line);border-radius:4px;overflow:hidden}
+.cellbar i{position:absolute;left:0;top:0;bottom:0}
+.cellbar em{position:absolute;inset:0;font:10.5px/16px var(--mono);font-style:normal;text-align:center;color:var(--tx)}
+.hidden{display:none!important}
+kbd{font:11px var(--mono);border:1px solid var(--line2);border-radius:4px;padding:0 4px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo">
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="7" fill="none" stroke="currentColor" stroke-opacity=".35"/><path d="M15 7v16M7 15h16" stroke="#39d0c8" stroke-width="3" stroke-linecap="round"/><circle cx="15" cy="15" r="3.2" fill="#0b1117" stroke="#f2b33d" stroke-width="1.6"/></svg>
+    <div><b>ЗАВ<i>·</i>ОПЕРБЛОК</b><small>пульт планирования операционных</small></div>
+  </div>
+  <nav class="tabs">
+    <button data-tab="plan" class="on">План</button>
+    <button data-tab="stats">Статистика</button>
+    <button data-tab="settings">Настройки</button>
+  </nav>
+  <div class="sp"></div>
+  <button class="btn ghost sm" id="bUndo" title="Отменить последнее действие (Ctrl+Z)">↶ Отменить</button>
+  <button class="btn ghost sm" id="bTheme" title="Светлая / тёмная тема">◐</button>
+  <button class="btn" id="bLoad">⇪ Загрузить планы</button>
+  <button class="btn pri" id="bApprove" disabled>✓ Утвердить план</button>
+  <input type="file" id="fIn" accept=".docx" multiple hidden>
+</header>
+
+<main>
+  <section id="tab-plan">
+    <div class="drop" id="drop">
+      <h2>Перетащите сюда планы отделений (.docx)</h2>
+      <p>ХЛАЧЧЛО, ДЧЛХ, ЧЛХ, РЧЛиПХ: можно все четыре сразу. План на один день или на неделю.</p>
+      <p class="note">Файлы читаются только в этом окне браузера: программа не выходит в интернет (это запрещено настройками безопасности страницы).</p>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <button class="btn pri" id="bPick">Выбрать файлы</button>
+        <button class="btn" id="bDemo">Открыть пример (вымышленные пациенты)</button>
+      </div>
+      <div class="files" id="files"></div>
+    </div>
+    <div id="work" class="hidden">
+      <div class="daybar" id="daybar"></div>
+      <div id="weekBox"></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="grid2">
+        <div>
+          <div class="sec-h">Залы · время</div>
+          <div class="panel tl" id="tl"></div>
+          <div id="rooms"></div>
+          <div id="notPlaced"></div>
+        </div>
+        <aside class="panel alerts" id="alerts"></aside>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-stats" class="hidden"></section>
+  <section id="tab-settings" class="hidden"></section>
+</main>
+
+<div class="shade" id="shade"></div>
+<aside class="drawer" id="drawer"></aside>
+<div class="modal panel" id="modal"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// =====================================================================
+//  ЗАВ·ОПЕРБЛОК — сборщик итогового плана операций из планов отделений.
+//  Один офлайн-файл, без библиотек и сетевых запросов.
+//  Персональные данные пациентов живут только в памяти вкладки;
+//  в localStorage сохраняются настройки и обезличенная статистика.
+// =====================================================================
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hm = m => { if (m == null || isNaN(m)) return '—'; m = Math.round(m); return Math.floor(m / 60) + ':' + String(((m % 60) + 60) % 60).padStart(2, '0'); };
+const toMin = s => { const m = String(s ?? '').match(/(\d{1,2})\s*[:.]\s*(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+const durTxt = m => { m = Math.round(m || 0); const h = Math.floor(m / 60), mm = m % 60; return h ? h + ' ч' + (mm ? ' ' + mm + ' мин' : '') : mm + ' мин'; };
+const pad = n => String(n).padStart(2, '0');
+const dstr = d => pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear();
+const dkey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const WD_IN = {'ПОНЕДЕЛЬНИК':1,'ВТОРНИК':2,'СРЕДУ':3,'СРЕДА':3,'ЧЕТВЕРГ':4,'ПЯТНИЦУ':5,'ПЯТНИЦА':5,'СУББОТУ':6,'СУББОТА':6,'ВОСКРЕСЕНЬЕ':0};
+const WD_ACC = ['ВОСКРЕСЕНЬЕ','ПОНЕДЕЛЬНИК','ВТОРНИК','СРЕДУ','ЧЕТВЕРГ','ПЯТНИЦУ','СУББОТУ'];
+const WD_SH = ['вс','пн','вт','ср','чт','пт','сб'];
+const WD_NOM = ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
+const CLIN = {'В':'ВЗРОСЛАЯ КЛИНИКА','Д':'ДЕТСКАЯ КЛИНИКА'};
+const PAYS = ['ПМУ','КА','ВМП','ВМП в ОМС','ОМС','?'];
+const PAY_RANK = {'ПМУ':0,'КА':1,'ВМП':1,'ВМП в ОМС':2,'ОМС':3,'?':4};
+const PAY_CLR = {'ПМУ':'var(--pmu)','КА':'var(--ka)','ВМП':'var(--vmp)','ВМП в ОМС':'var(--vmpo)','ОМС':'var(--oms)','?':'var(--unk)'};
+const DEPTS = ['ХЛАЧЧЛО','ДЧЛХ','ЧЛХ','РЧЛиПХ'];
+
+// ---------- настройки ----------
+const DEF = {
+  start:'8:30', s1:'15:00', s2:'20:00', f1:'13:30', f2:'16:30', turn:30, tol:0,
+  anMode:'plan', anDef:70, intub:30, extub:30, lead:60, longStay:5, autoMove:true,
+  kidsBands:'', adultBands:'',
+  rooms:{1:{c:'В',d:'ЧЛХ'},2:{c:'В',d:'РЧЛиПХ'},3:{c:'В',d:'ЧЛХ'},4:{c:'В',d:'РЧЛиПХ'},5:{c:'В',d:'общая'},6:{c:'Д',d:'ХЛАЧЧЛО'},7:{c:'Д',d:'ДЧЛХ'}},
+  room5:{1:'',2:'',3:'ЧЛХ',4:'РЧЛиПХ',5:'ЧЛХ, РЧЛиПХ'},
+  chief:'', anest:'', head:'Шаповалов П.И.', showTimes:false, theme:'dark'
+};
+let S = (() => { try { return Object.assign(structuredClone(DEF), JSON.parse(localStorage.getItem('zavob.settings') || '{}')); } catch (e) { return structuredClone(DEF); } })();
+const saveS = () => { try { localStorage.setItem('zavob.settings', JSON.stringify(S)); } catch (e) {} };
+document.documentElement.dataset.theme = S.theme;
+const bands = s => String(s).split(/[,;\s]+/).map(Number).filter(n => !isNaN(n) && n > 0);
+
+// ---------- состояние ----------
+let P = null;          // {files, days:[...], ops:{id:op}}
+let CUR = 0;           // индекс выбранного дня
+let SEL = null;        // выбранная операция
+let UNDO = [];
+let FILTER = 'all';
+const snap = () => { if (!P) return; UNDO.push(JSON.stringify({...P, raw: undefined})); if (UNDO.length > 60) UNDO.shift(); };
+const restore = s => { const raw = P && P.raw; P = JSON.parse(s); P.raw = raw; P.days.forEach(d => d.date = new Date(d.date)); Object.values(P.ops).forEach(o => { if (o.hospDate) o.hospDate = new Date(o.hospDate); }); };
+
+// =====================================================================
+//  Чтение .docx (zip + deflate средствами браузера)
+// =====================================================================
+async function unzipEntry(buf, name) {
+  const v = new DataView(buf), u8 = new Uint8Array(buf);
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('это не файл Word (.docx)');
+  const n = v.getUint16(eocd + 10, true); let p = v.getUint32(eocd + 16, true);
+  const dec = new TextDecoder();
+  for (let k = 0; k < n; k++) {
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true);
+    const nl = v.getUint16(p + 28, true), el = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+    const fname = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+    if (fname === name) {
+      const start = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
+      const data = u8.slice(start, start + csize);
+      if (method === 0) return dec.decode(data);
+      if (typeof DecompressionStream === 'undefined') throw new Error('браузер устарел: откройте в свежем Chrome, Edge или Яндекс Браузере');
+      return dec.decode(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    }
+    p += 46 + nl + el + cl;
+  }
+  throw new Error('в файле нет текста документа Word');
+}
+
+const kids = (el, ln) => el ? [...el.children].filter(c => c.localName === ln) : [];
+const kid = (el, ln) => kids(el, ln)[0] || null;
+const wval = el => el ? (el.getAttribute('w:val') ?? [...el.attributes].find(a => a.localName === 'val')?.value ?? '') : '';
+const hex = c => /^[0-9a-f]{6}$/i.test(c || '') ? [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4), 16)] : null;
+const isBlue = c => { const x = hex(c); return !!x && x[2] >= 150 && x[2] > x[0] + 60 && x[2] > x[1] + 25; };
+const isRed = c => { const x = hex(c); return !!x && x[0] >= 170 && x[1] < 90 && x[2] < 90; };
+const pText = p => [...p.getElementsByTagNameNS('*', 't')].map(t => t.textContent).join('');
+
+function cellInfo(tc) {
+  const lines = []; let chars = 0, blue = 0, red = 0; const hl = new Set();
+  for (const p of tc.getElementsByTagNameNS('*', 'p')) {
+    let s = '';
+    for (const r of p.getElementsByTagNameNS('*', 'r')) {
+      let t = '';
+      for (const n of r.children) { if (n.localName === 't') t += n.textContent; else if (n.localName === 'tab' || n.localName === 'br') t += ' '; }
+      if (!t) continue;
+      const rPr = kid(r, 'rPr'), col = wval(kid(rPr, 'color')), h = wval(kid(rPr, 'highlight'));
+      const n = t.replace(/\s/g, '').length; chars += n;
+      if (isBlue(col)) blue += n; if (isRed(col)) red += n;
+      if (h && h !== 'none') hl.add(h);
+      s += t;
+    }
+    s = s.replace(/\s+/g, ' ').trim(); if (s) lines.push(s);
+  }
+  return {lines, text: lines.join('\n'), chars, blue, red, hl};
+}
+
+function deptFrom(s) {
+  const t = String(s).toUpperCase();
+  if (/ХЛАЧ|ОХЛА/.test(t)) return 'ХЛАЧЧЛО';
+  if (/ДЧЛХ/.test(t)) return 'ДЧЛХ';
+  if (/РЧЛ/.test(t)) return 'РЧЛиПХ';
+  if (/ЧЛХ/.test(t)) return 'ЧЛХ';
+  return '';
+}
+
+function parseFile(xml, fname) {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const body = doc.getElementsByTagNameNS('*', 'body')[0];
+  const F = {fname, dept: deptFrom(fname), days: [], chief: '', anest: ''};
+  let day = null, room = null, seq = 0;
+  for (const el of [...body.children]) {
+    if (el.localName === 'p') {
+      const t = pText(el).replace(/\s+/g, ' ').trim(); if (!t) continue;
+      const m = t.match(/План\s+операций\s+на\s+([А-ЯЁа-яё]+)\s+(\d{1,2})\.(\d{1,2})\.(\d{2,4})/i);
+      if (m) { day = {wdName: m[1].toUpperCase(), d: +m[2], mo: +m[3], y: +m[4] < 100 ? 2000 + +m[4] : +m[4], rooms: [], notes: []}; F.days.push(day); room = null; continue; }
+      let mm;
+      if ((mm = t.match(/Главный\s+врач[^_]*_{3,}\s*([А-ЯЁ][^_/]{2,40})$/i))) F.chief = mm[1].trim();
+      if ((mm = t.match(/анестезиологии[-\s]*реанимации[\s_/]*([А-ЯЁ][а-яё]+\s*[А-ЯЁ]\.\s*[А-ЯЁ]\.?)/))) F.anest = mm[1].trim();
+      if (!F.dept && (mm = t.match(/Зав\.?\s*(?:отделением\s+)?(ХЛАЧЧЛО|О?РЧЛ\s*и\s*ПХ|ДЧЛХ|ЧЛХ)/i))) F.deptText = deptFrom(mm[1]);
+    } else if (el.localName === 'tbl' && day) {
+      const walk = tbl => { for (const tr of kids(tbl, 'tr')) {
+        const tcs = kids(tr, 'tc');
+        const nested = tcs.flatMap(tc => kids(tc, 'tbl'));
+        if (nested.length) { nested.forEach(walk); continue; }
+        if (tcs.length <= 2) {
+          const t = cellInfo(tcs[0]).text.replace(/\n/g, ' ');
+          const rm = t.match(/(\d)\s*-?\s*я\s+операционная/i);
+          if (rm) {
+            const w = t.match(/с\s*0?(\d{1,2})[:.](\d{2})\s*до\s*(\d{1,2})[:.](\d{2})/i);
+            const resp = (t.match(/Ответственные\s+хирурги\s*:?\s*(.*)$/i) || ['', ''])[1].replace(/[\s/]+/g, ' ').trim();
+            room = {n: +rm[1], header: t, resp, srcEnd: w ? +w[3] * 60 + +w[4] : null, ops: []};
+            day.rooms.push(room);
+          } else if (t.trim()) day.notes.push(t.trim());
+          continue;
+        }
+        if (tcs.length < 10 || !room) continue;
+        const c = tcs.map(cellInfo);
+        if (/^№/.test(c[0].text.trim()) || /Ф\.?\s*И\.?\s*О/i.test(c[1].text)) continue;
+        if (c.slice(1, 10).every(x => !x.text.trim())) continue;
+        room.ops.push(rawOp(c, ++seq));
+      } };
+      walk(el);
+    }
+  }
+  if (!deptFrom(fname)) { // имя файла не подсказало — по залам, за которыми закреплено отделение
+    const cnt = {};
+    F.days.forEach(d => d.rooms.forEach(r => { const dd = (S.rooms[r.n] || {}).d; if (DEPTS.includes(dd)) cnt[dd] = (cnt[dd] || 0) + r.ops.length + 1; }));
+    const best = Object.entries(cnt).sort((x, y) => y[1] - x[1])[0];
+    if (best) F.dept = best[0];
+  }
+  if (!F.dept) F.dept = F.deptText || '';
+  if (!F.days.length) throw new Error('не нашёл строк «План операций на …»');
+  return F;
+}
+
+function rawOp(c, seq) {
+  const g = i => (c[i] ? c[i].text : '');
+  const all = c.reduce((a, x) => a + x.chars, 0), blue = c.reduce((a, x) => a + x.blue, 0), red = c.reduce((a, x) => a + x.red, 0);
+  const noLines = c[0].lines;
+  const fio = c[1].lines;
+  let an = g(10).replace(/\n/g, ' ').trim(), anWish = '';
+  if (an.length > 28 || /очеред|строго|консул|операционн|возможн|лежит|ребен/i.test(an)) { anWish = an; an = ''; }
+  return {
+    seq, no: (noLines[0] || '').trim(), noExtra: noLines.slice(1).join(' '),
+    name: fio[0] || '', fioRest: fio.slice(1),
+    ageTxt: g(2).replace(/\n/g, ' ').trim(), hosp: g(3).replace(/\n/g, ' ').trim(), payRaw: g(4).replace(/\n/g, ' ').replace(/[/\s]+$/, '').trim(),
+    ward: g(5).replace(/\n/g, ' ').trim(), dx: g(6), opname: g(7), timeTxt: g(8).replace(/\n/g, ' ').replace(/\s+/g, ' ').trim(),
+    team: g(9), anest: an, anWish,
+    cancelled: all > 0 && blue / all >= 0.6, late: red > 0, hl: [...new Set(c.flatMap(x => [...x.hl]))]
+  };
+}
+
+// ---------- разбор полей ----------
+function parseAge(t) {
+  t = String(t || '').toLowerCase().replace(',', '.');
+  let y = 0, any = false, m;
+  if ((m = t.match(/(\d+(?:\.\d+)?)\s*(?:л|г)/))) { y += +m[1]; any = true; }
+  if ((m = t.match(/(\d+)\s*м/))) { y += +m[1] / 12; any = true; }
+  if ((m = t.match(/(\d+)\s*нед/))) { y += +m[1] / 52; any = true; }
+  if ((m = t.match(/(\d+)\s*(?:дн|д\b|сут)/))) { y += +m[1] / 365; any = true; }
+  if (!any && (m = t.match(/(\d+(?:\.\d+)?)/))) { y = +m[1]; any = true; }
+  return any ? y : null;
+}
+function ageShort(o) { const a = o.age; if (a == null) return o.ageTxt || '?'; if (a < 1) return Math.round(a * 12) + ' мес'; if (a < 3 && Math.abs(a - Math.round(a)) > .04) return Math.floor(a) + ' г ' + Math.round((a % 1) * 12) + ' м'; return Math.floor(a) + (Math.floor(a) % 10 === 1 && Math.floor(a) !== 11 ? ' год' : [2,3,4].includes(Math.floor(a) % 10) && ![12,13,14].includes(Math.floor(a)) ? ' года' : ' лет'); }
+function normPay(s) {
+  const t = String(s || '').toUpperCase().replace(/[\s.]/g, '');
+  const ka = /К\/?А(?![А-Я])|АПРОБ/.test(t), pmu = /ПМУ|ДМС|ПЛАТ|ДОГОВ/.test(t), vmp = /ВМП/.test(t), oms = /ОМС/.test(t);
+  return {pay: pmu ? 'ПМУ' : ka ? 'КА' : vmp && oms ? 'ВМП в ОМС' : vmp ? 'ВМП' : oms ? 'ОМС' : '?', mixed: ka && pmu};
+}
+function parseTime(s) {
+  s = String(s || '');
+  const nums = [...s.matchAll(/(\d{1,2})\s*[:.]\s*(\d{2})/g)].map(m => +m[1] * 60 + +m[2]);
+  const etn = /Э\s*Т\s*Н|наркоз|ТВА|ВВА|эндотрах|масоч|ларинг/i.test(s);
+  const local = /м\s*\/\s*а|местн|премед|седац/i.test(s);
+  return {main: nums.length ? nums[0] : null, an: nums.length > 1 ? nums.slice(1).reduce((a, b) => a + b, 0) : null, etn, unclear: nums.length > 0 && !etn && !local};
+}
+function parseHosp(t, planDate) {
+  const m = String(t || '').match(/(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?/);
+  if (!m) return null;
+  let y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : planDate.getFullYear();
+  if (!m[3] && +m[2] - (planDate.getMonth() + 1) > 6) y--;
+  if (!m[3] && (planDate.getMonth() + 1) - +m[2] > 6) y++;
+  return new Date(y, +m[2] - 1, +m[1]);
+}
+// в JS \b не работает с кириллицей — границы слов задаём явно; аббревиатуры — с учётом регистра
+const NB = '(?<![А-Яа-яЁёA-Za-z])', NA = '(?![А-Яа-яЁёA-Za-z])';
+const INF_WORDS = /гепатит|сифилис|туберкул/i, INF_ABBR = new RegExp(`${NB}(ВИЧ|HIV|ВГС|ВГВ|HCV|HBV)${NA}|${NB}RW\\s*\\+|HBs\\s*Ag\\s*\\+|anti-?\\s*HCV\\s*\\+`);
+const INF_RE = {test: s => INF_WORDS.test(s) || INF_ABBR.test(s)};
+const SOM_WORDS = /гипертоническ\S*\s+болезн|артериальн\S*\s+гипертенз|сахарн\S*\s+диабет/i, SOM_ABBR = new RegExp(`${NB}(ГБ|СД|ИБС|АГ)${NA}`);
+const SOM_RE = {test: s => SOM_WORDS.test(s) || SOM_ABBR.test(s)};
+
+// пожелания: очередь, «с 11:00», «консультации до 10:30» (= не раньше), «консультации с 16:00» / «до 17:00» (= закончить до)
+function parseWish(txt) {
+  const w = {pos: null, last: false, nb: null, fb: null, room: null, hungry: false, text: txt};
+  if (!txt) return w;
+  const t = txt.replace(/\s+/g, ' ');
+  let m;
+  if ((m = t.match(/(?:в\s*)?(\d)\s*-?\s*(?:ю|ую|я)?\s*очеред/i)) || (m = t.match(/очеред\w*\s*№?\s*(\d)/i))) w.pos = +m[1];
+  else if (/перв(ой|ым|ую)\b/i.test(t) && /очеред|перв(ым|ой)/i.test(t)) w.pos = 1;
+  if (/последн/i.test(t)) w.last = true;
+  const cons = /консул|консы|консульт|прием|приём|занят/i;
+  for (const mt of t.matchAll(/(с|до|после)\s*(\d{1,2})\s*[:.]\s*(\d{2})/gi)) {
+    if (+mt[2] < 6 || +mt[2] > 22 || +mt[3] > 59) continue;
+    const v = +mt[2] * 60 + +mt[3], before = t.slice(Math.max(0, mt.index - 26), mt.index), word = mt[1].toLowerCase();
+    const isCons = cons.test(before) && !/с утра/i.test(before);
+    if (isCons) { if (word === 'с') w.fb = Math.min(w.fb ?? 1e9, v); else w.nb = Math.max(w.nb ?? 0, v); }
+    else if (word === 'до') w.fb = Math.min(w.fb ?? 1e9, v);
+    else w.nb = Math.max(w.nb ?? 0, v);
+  }
+  if ((m = t.match(/(\d)\s*-?\s*(?:ю|ую|я)?\s*операционн/i))) w.room = +m[1];
+  if (/день\s+в\s+день|голодн|поступ\S*\s+в\s+день|в\s+день\s+поступ/i.test(t)) w.hungry = true;
+  return w;
+}
+
+// =====================================================================
+//  Сборка: файлы → дни → залы → операции
+// =====================================================================
+function resolveDates(files) {
+  // группы по дню недели; дата — та, у которой совпадает день недели (опечатки вроде «30.12» вместо «30.11» ловим)
+  const groups = {};
+  for (const F of files) for (const d of F.days) { const wd = WD_IN[d.wdName] ?? null; (groups[wd] = groups[wd] || []).push(d); }
+  const res = {};
+  const okDates = [];
+  for (const [wd, arr] of Object.entries(groups)) {
+    const cnt = {};
+    for (const d of arr) { const dt = new Date(d.y, d.mo - 1, d.d); if (String(dt.getDay()) === wd) { const k = dkey(dt); cnt[k] = (cnt[k] || 0) + 1; } }
+    const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+    if (best) { res[wd] = new Date(best[0]); okDates.push([+wd, res[wd]]); }
+  }
+  for (const wd of Object.keys(groups)) if (!res[wd]) {
+    if (okDates.length) { const [w0, d0] = okDates[0]; const d = new Date(d0); d.setDate(d.getDate() + (+wd - w0)); res[wd] = d; }
+    else { const x = groups[wd][0]; res[wd] = new Date(x.y, x.mo - 1, x.d); }
+  }
+  return res;
+}
+
+function build(files) {
+  const dates = resolveDates(files);
+  const ops = {}; let nid = 0;
+  const dayMap = {};
+  const chief = files.map(f => f.chief).find(Boolean) || '', anest = files.map(f => f.anest).find(Boolean) || '';
+  for (const F of files) for (const fd of F.days) {
+    const wd = WD_IN[fd.wdName]; const date = dates[wd]; if (!date) continue;
+    const key = dkey(date);
+    const D = dayMap[key] || (dayMap[key] = {key, date, wd: date.getDay(), sanitary: false, final: false, rooms: {}, notPlaced: [], cancelled: [], dupLog: [], srcNotes: [], dateIssues: []});
+    const written = new Date(fd.y, fd.mo - 1, fd.d);
+    if (dkey(written) !== key) D.dateIssues.push(`${F.dept || F.fname}: «${fd.wdName} ${pad(fd.d)}.${pad(fd.mo)}.${fd.y}» — дата не совпадает с днём недели, принято ${dstr(date)}`);
+    fd.notes.forEach(n => D.srcNotes.push((F.dept || '') + ': ' + n));
+    for (const r of fd.rooms) {
+      const R = D.rooms[r.n] || (D.rooms[r.n] = {n: r.n, resp: '', shift: 'auto', manual: false, ops: [], reserve: [], srcEnd: null, depts: []});
+      if (r.resp && !R.resp.includes(r.resp)) R.resp = R.resp ? R.resp + '; ' + r.resp : r.resp;
+      if (r.srcEnd) R.srcEnd = Math.max(R.srcEnd || 0, r.srcEnd);
+      if (F.dept && !R.depts.includes(F.dept)) R.depts.push(F.dept);
+      for (const x of r.ops) {
+        const id = 'o' + (++nid);
+        const o = mkOp(x, id, date, F.dept, r.n);
+        ops[id] = o;
+        if (o.cancelled) D.cancelled.push(id);
+        else if (o.reserve) R.reserve.push(id);
+        else R.ops.push(id);
+      }
+    }
+  }
+  for (let n = 1; n <= 7; n++) Object.values(dayMap).forEach(D => { if (!D.rooms[n]) D.rooms[n] = {n, resp: '', shift: 'auto', manual: false, ops: [], reserve: [], srcEnd: null, depts: []}; });
+  const days = Object.values(dayMap).sort((a, b) => a.date - b.date);
+  days.forEach((D, i) => { D.final = i === 0; });
+  P = {files: files.map(f => ({fname: f.fname, dept: f.dept, days: f.days.length})), days, ops, chief, anest};
+  days.forEach(D => { dedupe(D); planDay(D); });
+  crossDay();
+}
+
+function mkOp(x, id, date, dept, room) {
+  const o = Object.assign({}, x);
+  o.id = id; o.srcDept = dept; o.srcRoom = room; o.reserve = /^[РрPp]\s*-?\s*\d*/.test(x.no) && !/^\d/.test(x.no);
+  derive(o, date);
+  return o;
+}
+// пересчитать производные поля из текстовых (вызывается и после правки)
+function derive(o, date) {
+  o.age = parseAge(o.ageTxt);
+  const p = normPay(o.payRaw); o.pay = p.pay; o.payMixed = p.mixed;
+  const t = parseTime(o.timeTxt); o.main = t.main; o.anPlan = t.an; o.etn = t.etn; o.unclear = t.unclear;
+  o.hospDate = parseHosp(o.hosp, date);
+  o.stay = o.hospDate ? Math.round((date - o.hospDate) / 864e5) : null;
+  const wishTxt = [o.noExtra, ...(o.fioRest || []).filter(l => !/^\s*[\d\s/№-]+\s*$/.test(l) && !/^[ABОАВ0]{1,2}\s*\(|Rh|резус|групп/i.test(l)), o.anWish, o.wishExtra].filter(Boolean).join('; ');
+  o.wish = parseWish(wishTxt);
+  o.hungry = o.hungryForce ?? ((o.hospDate && dkey(o.hospDate) === dkey(date)) || o.wish.hungry);
+  o.infection = o.infForce ?? INF_RE.test([o.dx, o.name, ...(o.fioRest || []), o.noExtra].join(' '));
+  o.somatic = SOM_RE.test(o.dx || '');
+  o.longStay = o.stay != null && o.stay >= S.longStay;
+  o.hospFuture = o.hospDate && o.hospDate > date;
+  o.team = o.team || '';
+  o.people = peopleOf(o);
+}
+function peopleOf(o) {
+  const out = [];
+  for (const l of String(o.team).split(/[\n,;/]+/)) {
+    const s = l.trim(); if (!s || /ординат|аспирант|ассист|студент|клин\.?\s*орд|^орд/i.test(s)) continue;
+    const m = s.match(/[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?/); if (m) out.push(m[0]);
+  }
+  const a = String(o.anest || '').match(/[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?/); if (a) out.push('анест.' + a[0]);
+  return [...new Set(out)];
+}
+const anOf = o => {
+  if (o.anPlan != null) return S.anMode === 'plan' ? o.anPlan : S.intub + S.extub;
+  if (o.etn) return S.anMode === 'plan' ? S.anDef : S.intub + S.extub;
+  return 0;
+};
+const durOf = o => (o.main || 0) + anOf(o);
+const roomClin = n => (S.rooms[n] || {}).c || 'В';
+const roomDept = n => (S.rooms[n] || {}).d || '';
+const protectedOp = o => o.pay === 'ПМУ' || o.longStay;
+const nameKey = s => { const w = String(s || '').replace(/ё/gi, 'е').match(/[А-Яа-яA-Za-z]+/g) || []; return w.length ? (w[0] + (w[1] || '').slice(0, 1)).toLowerCase() : ''; };
+const personKey = o => nameKey(o.name) + '|' + (o.age == null ? '?' : Math.floor(o.age));
+const normName = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^а-яa-z]/g, '');
+const normDx = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^а-яa-z0-9]/g, '');
+
+// ---------- дубли: полное совпадение ФИО, возраста, даты поступления, диагноза, вида оплаты ----------
+function dedupe(D) {
+  const where = [];
+  for (const R of Object.values(D.rooms)) { R.ops.forEach(id => where.push([id, R, 'ops'])); R.reserve.forEach(id => where.push([id, R, 'reserve'])); }
+  const groups = {};
+  for (const w of where) {
+    const o = P.ops[w[0]];
+    const k = [normName(o.name), String(o.ageTxt).replace(/\s/g, '').toLowerCase(), o.hospDate ? dkey(o.hospDate) : o.hosp, normDx(o.dx), o.pay].join('|');
+    (groups[k] = groups[k] || []).push(w);
+  }
+  for (const g of Object.values(groups)) {
+    if (g.length < 2) continue;
+    const o0 = P.ops[g[0][0]];
+    const child = o0.age != null && o0.age < 18;
+    const score = ([id, R, lst]) => { const o = P.ops[id]; return (lst === 'ops' ? 0 : 10) + (roomClin(R.n) === (child ? 'Д' : 'В') ? 0 : 4) + (deptFrom(o.ward) && deptFrom(o.ward) === roomDept(R.n) ? 0 : 2) + (o.late ? 0 : 0); };
+    g.sort((a, b) => score(a) - score(b));
+    const keep = g[0];
+    for (const w of g.slice(1)) {
+      w[1][w[2]] = w[1][w[2]].filter(x => x !== w[0]);
+      D.dupLog.push({kept: keep[0], keptRoom: keep[1].n, removed: w[0], removedRoom: w[1].n, removedList: w[2], removedDept: P.ops[w[0]].srcDept});
+    }
+  }
+}
+
+// ---------- приоритет ----------
+// группа по возрасту: если границы в настройках не заданы — строго по возрасту (младше/старше — раньше),
+// вид оплаты тогда решает только при одинаковом возрасте
+function band(o, clin) {
+  if (o.age == null) return 999;
+  const kb = bands(S.kidsBands), ab = bands(S.adultBands);
+  if (clin === 'Д') { if (o.age >= 18) return 500; return kb.length ? kb.filter(t => o.age >= t).length : Math.round(o.age * 12); }
+  if (o.age < 18) return -200 + Math.round(o.age * 12) / 10; // ребёнок во взрослом зале — первым, младший раньше
+  return ab.length ? ab.filter(t => o.age < t).length : 150 - Math.floor(o.age);
+}
+// крупные группы — чтобы решить, разумно ли пожелание «в 1 очередь»
+function wishBand(o, clin) {
+  if (o.age == null) return 9;
+  if (clin === 'Д' || o.age < 18) return o.age >= 18 ? 9 : [1, 3, 7, 12].filter(t => o.age >= t).length;
+  return [75, 65].filter(t => o.age < t).length + 10;
+}
+function prioKey(o, clin) {
+  return [o.infection ? 1 : 0, band(o, clin), PAY_RANK[o.pay] ?? 4, o.longStay ? 0 : 1, o.somatic ? 0 : 1,
+    clin === 'Д' || (o.age ?? 99) < 18 ? (o.age ?? 99) : -(o.age ?? 0), durOf(o), o.hospDate ? +o.hospDate : 9e15, o.seq];
+}
+const cmpKey = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return 0; };
+
+function autoOrder(R) {
+  const clin = roomClin(R.n);
+  const list = R.ops.map(id => P.ops[id]);
+  list.forEach(o => { o.wishConflict = null; });
+  list.sort((a, b) => cmpKey(prioKey(a, clin), prioKey(b, clin)));
+  // пожелания по очереди — только если не обгоняют пациентов с более высоким приоритетом по возрасту
+  for (const o of list.filter(o => o.wish.pos && !o.infection)) {
+    const cur = list.indexOf(o), want = Math.min(o.wish.pos - 1, list.length - 1);
+    if (want < cur) {
+      const jumped = list.slice(want, cur).filter(x => wishBand(x, clin) < wishBand(o, clin));
+      if (jumped.length) { o.wishConflict = `просят ${o.wish.pos}-ю очередь, но впереди ${jumped.map(x => ageShort(x)).join(', ')} — приоритетнее по возрасту`; continue; }
+      list.splice(cur, 1); list.splice(want, 0, o);
+    } else if (want > cur) { list.splice(cur, 1); list.splice(want, 0, o); }
+  }
+  for (const o of list.filter(o => o.wish.last && !o.wish.pos)) { list.splice(list.indexOf(o), 1); list.push(o); }
+  for (const o of list.filter(o => o.infection)) { list.splice(list.indexOf(o), 1); list.push(o); }
+  R.ops = list.map(o => o.id);
+}
+
+function dayBounds(D, shift) {
+  const fri = D.wd === 5;
+  return {start: toMin(S.start), end: toMin(shift === 1 ? (fri ? S.f1 : S.s1) : (fri ? S.f2 : S.s2)), e1: toMin(fri ? S.f1 : S.s1), e2: toMin(fri ? S.f2 : S.s2)};
+}
+const nbOf = (o, start) => Math.max(o.wish.nb || 0, o.hungry ? start + S.lead : 0, start);
+
+// расставить время в зале: при авто-порядке — «жадно» (кто может начать сейчас), при ручном — строго по списку
+function timeRoom(D, R) {
+  const {start, e1, e2} = dayBounds(D, 2);
+  const ops = R.ops.map(id => P.ops[id]);
+  let order = ops;
+  if (!R.manual) {
+    order = []; const rest = [...ops]; let t = start;
+    while (rest.length) {
+      const pool = rest.some(o => !o.infection) ? rest.filter(o => !o.infection) : rest;
+      let pick = pool.find(o => nbOf(o, start) <= t);
+      if (!pick) pick = pool.reduce((m, o) => nbOf(o, start) < nbOf(m, start) ? o : m, pool[0]);
+      const urgent = pool.find(o => o !== pick && o.wish.fb && nbOf(o, start) <= t && t + durOf(o) <= o.wish.fb && Math.max(t, nbOf(pick, start)) + durOf(pick) + S.turn + durOf(o) > o.wish.fb);
+      const o = urgent || pick; rest.splice(rest.indexOf(o), 1);
+      const s = Math.max(t, nbOf(o, start)); t = s + durOf(o) + S.turn; order.push(o);
+    }
+    R.ops = order.map(o => o.id);
+  }
+  let t = start;
+  for (const o of order) { o.start = Math.max(t, nbOf(o, start)); o.end = o.start + durOf(o); t = o.end + S.turn; o.room = R.n; }
+  const last = order.length ? order[order.length - 1].end : start;
+  R.need = last - start;
+  R.busy = order.reduce((a, o) => a + durOf(o), 0);
+  R.shiftUsed = R.shift === 'auto' ? (!order.length ? 0 : last <= e1 + (+S.tol || 0) ? 1 : 2) : +R.shift;
+  R.end = R.shiftUsed === 2 ? e2 : e1;
+  R.start = start;
+  order.forEach(o => { o.over = o.end > R.end; o.fbMiss = o.wish.fb && o.end > o.wish.fb; o.nbWait = o.start > (order[order.indexOf(o) - 1]?.end ?? start) + (order.indexOf(o) ? S.turn : 0); });
+  R.free = order.length ? Math.max(0, R.end - last) : (R.end - start);
+  R.reserve.forEach(id => { const o = P.ops[id]; o.room = R.n; o.start = o.end = null; o.over = false; });
+}
+
+function planDay(D) {
+  for (const R of Object.values(D.rooms)) { autoOrder(R); timeRoom(D, R); }
+  if (!S.autoMove) return;
+  // 1) из переполненных залов убираем самых «низких» по приоритету (ПМУ и долго лежащих — в последнюю очередь)
+  const cands = [];
+  for (const R of Object.values(D.rooms)) {
+    let guard = 30;
+    while (guard-- > 0) {
+      autoOrder(R); timeRoom(D, R);
+      const overs = R.ops.map(id => P.ops[id]).filter(o => o.over);
+      if (!overs.length) break;
+      const clin = roomClin(R.n);
+      // ПМУ не убираем никогда; «долго лежит» защищает только внутри своей возрастной группы (младенцев ради него не выкидываем)
+      const cand = R.ops.map(id => P.ops[id]).filter(o => o.pay !== 'ПМУ').sort((a, b) => cmpKey(prioKey(b, clin), prioKey(a, clin)))[0] || overs[overs.length - 1];
+      R.ops = R.ops.filter(id => id !== cand.id);
+      cand.autoFrom = R.n; cands.push(cand);
+    }
+  }
+  for (const R of Object.values(D.rooms)) { autoOrder(R); timeRoom(D, R); }
+  // 2) убранных — в залы со свободным временем, где хирург свободен (сначала самых приоритетных)
+  cands.sort((a, b) => cmpKey(prioKey(a, roomClin(a.autoFrom)), prioKey(b, roomClin(b.autoFrom))));
+  for (const o of cands) placeElsewhere(D, o, o.autoFrom);
+  // 3) не вошедшего вернуть в свой зал, если оттуда можно переставить другую операцию туда, где есть время и хирург свободен
+  for (const id of [...D.notPlaced]) {
+    const X = P.ops[id], R = D.rooms[X.autoFrom]; if (!R) continue;
+    for (const yid of [...R.ops]) {
+      const Y = P.ops[yid];
+      const saved = Object.values(D.rooms).map(r => [r, [...r.ops]]);
+      R.ops = R.ops.filter(z => z !== yid).concat(id); autoOrder(R); timeRoom(D, R);
+      const okR = !R.ops.some(z => P.ops[z].over || personBusy(D, P.ops[z], P.ops[z].start, P.ops[z].end, R.n));
+      if (okR && placeElsewhere(D, Y, R.n, true)) {
+        D.notPlaced = D.notPlaced.filter(z => z !== id); X.autoFrom = null; X.autoTo = null; X.npWhy = null; Y.autoFrom = R.n;
+        Object.values(D.rooms).forEach(r => { autoOrder(r); timeRoom(D, r); });
+        break;
+      }
+      saved.forEach(([r, ops]) => { r.ops = ops; }); Y.autoTo = null;
+      Object.values(D.rooms).forEach(r => { autoOrder(r); timeRoom(D, r); });
+    }
+  }
+}
+function personBusy(D, o, s, e, exceptRoom) {
+  for (const R of Object.values(D.rooms)) {
+    if (R.n === exceptRoom) continue;
+    for (const id of R.ops) { const x = P.ops[id]; if (x === o || x.start == null) continue; if (x.start < e && s < x.end && x.people.some(p => !p.startsWith('анест.') && o.people.includes(p))) return x; }
+  }
+  return null;
+}
+function placeElsewhere(D, o, fromRoom, dry) {
+  const want = o.wish.room ? [o.wish.room] : [];
+  const fromClin = roomClin(fromRoom);
+  const childFirst = o.age != null && o.age < 18 ? 'Д' : 'В';
+  const rooms = Object.values(D.rooms).filter(R => R.n !== fromRoom && (roomClin(R.n) === fromClin || roomClin(R.n) === childFirst || want.includes(R.n)))
+    .sort((a, b) => (want.includes(a.n) ? -1 : 0) - (want.includes(b.n) ? -1 : 0) || (roomClin(a.n) === fromClin ? 0 : 1) - (roomClin(b.n) === fromClin ? 0 : 1) || (roomClin(a.n) === childFirst ? 0 : 1) - (roomClin(b.n) === childFirst ? 0 : 1) || b.free - a.free);
+  let why = 'нет зала со свободным временем до конца 2-й смены';
+  for (const R of rooms) {
+    if (R.manual) continue;
+    const {start, e2} = dayBounds(D, 2);
+    const last = R.ops.length ? Math.max(...R.ops.map(id => P.ops[id].end)) + S.turn : start;
+    const s = Math.max(last, nbOf(o, start)), e = s + durOf(o);
+    if (e > (R.shift === 'auto' ? e2 : dayBounds(D, +R.shift).end)) continue;
+    const pb = personBusy(D, o, s, e, R.n); if (pb) { why = `в свободное время хирург ${pb.people.filter(p => o.people.includes(p))[0]} занят в зале ${pb.room}`; continue; }
+    R.ops.push(o.id); o.autoTo = R.n; autoOrder(R); timeRoom(D, R);
+    if (R.ops.map(id => P.ops[id]).some(x => x.over || personBusy(D, x, x.start, x.end, R.n))) { R.ops = R.ops.filter(id => id !== o.id); o.autoTo = null; autoOrder(R); timeRoom(D, R); continue; }
+    return true;
+  }
+  if (dry) return false;
+  o.room = null; o.start = o.end = null; o.over = false; o.npWhy = why;
+  D.notPlaced.push(o.id);
+  return false;
+}
+
+// ---------- пересчёт без переносов (после ручных правок) ----------
+function recompute(D) {
+  for (const R of Object.values(D.rooms)) { if (!R.manual) autoOrder(R); timeRoom(D, R); }
+  D.notPlaced.forEach(id => { const o = P.ops[id]; o.room = null; o.start = o.end = null; o.over = false; });
+}
+function crossDay() {
+  const seen = {};
+  P.days.forEach(D => allIds(D).forEach(id => { const k = personKey(P.ops[id]); if (!k) return; (seen[k] = seen[k] || []).push([D, id]); }));
+  Object.values(P.ops).forEach(o => o.otherDays = []);
+  for (const arr of Object.values(seen)) {
+    const ds = [...new Set(arr.map(a => a[0].key))]; if (ds.length < 2) continue;
+    for (const [D, id] of arr) P.ops[id].otherDays = arr.filter(a => a[0] !== D).map(a => WD_SH[a[0].wd] + ' ' + dstr(a[0].date).slice(0, 5));
+  }
+}
+const allIds = D => [...Object.values(D.rooms).flatMap(R => [...R.ops, ...R.reserve]), ...D.notPlaced];
+
+// =====================================================================
+//  Проверки
+// =====================================================================
+function checks(D) {
+  const A = [];
+  const add = (lvl, txt, id, acts) => A.push({lvl, txt, id, acts: acts || []});
+  const nm = o => `${o.name || 'без ФИО'} (${ageShort(o)}, ${o.pay})`;
+  if (D.sanitary) { add('i', 'Санитарный день: в план и статистику не входит.'); return A; }
+  D.dateIssues.forEach(t => add('w', 'Дата в заголовке: ' + t));
+  for (const R of Object.values(D.rooms)) {
+    const ops = R.ops.map(id => P.ops[id]);
+    const fri = D.wd === 5;
+    if (fri && R.srcEnd && R.srcEnd > toMin(S.f2) && ops.length) add('w', `Зал ${R.n}: в плане отделения указано «до ${hm(R.srcEnd)}», а в пятницу (генуборка) операционное время до ${S.f2}.`);
+    if (ops.some(o => o.over)) add('e', `Зал ${R.n}: не укладывается в ${R.shiftUsed === 1 ? '1-ю смену' : 'смену'} (до ${hm(R.end)}), нужно до ${hm(R.start + R.need)}.`, ops.find(o => o.over).id);
+    if (R.n === 5 && ops.length) {
+      const own = (S.room5[D.wd] || '').toUpperCase();
+      const foreign = [...new Set(ops.map(o => o.srcDept).filter(d => d && own && !own.includes(d.toUpperCase())))];
+      if (foreign.length) add('w', `5-й зал в ${WD_SH[D.wd]} закреплён за ${S.room5[D.wd]}, а запланировано ${foreign.join(', ')}.`);
+    }
+    if (ops.length && R.free >= 120) add('i', `Зал ${R.n}: свободно ${durTxt(R.free)} до конца смены.` + (R.reserve.length ? ' Есть резерв.' : ''), null,
+      R.reserve.filter(id => durOf(P.ops[id]) + S.turn <= R.free).slice(0, 2).map(id => ({t: `↑ резерв в план: ${P.ops[id].name.split(' ')[0]} (${durTxt(durOf(P.ops[id]))})`, f: () => moveOp(id, R.n, 'ops')})));
+  }
+  const used = Object.values(D.rooms).filter(R => R.ops.length).map(R => R.n);
+  const idle = Object.values(D.rooms).filter(R => !R.ops.length).map(R => R.n);
+  if (idle.length) add('w', `Залы без операций: ${idle.join(', ')} — простой.` + (D.notPlaced.length ? ' Есть не вошедшие пациенты.' : ''));
+  for (const id of allIds(D)) {
+    const o = P.ops[id];
+    const inPlan = o.start != null;
+    if (o.main == null) add('e', `Нет времени операции: ${nm(o)}.`, id);
+    else if (o.unclear) add('w', `«${o.timeTxt}» без вида анестезии — длительность или время начала? Считаю длительностью: ${nm(o)}.`, id);
+    if (o.age == null) add('w', `Не указан возраст: ${nm(o)}.`, id);
+    if (o.pay === '?') add('w', `Непонятный вид оплаты «${o.payRaw}»: ${nm(o)}.`, id);
+    if (o.payMixed) add('w', `Указаны К/А и ПМУ одновременно («${o.payRaw}») — принят как ПМУ: ${nm(o)}.`, id);
+    if (o.hospFuture) add('w', `Дата госпитализации ${o.hosp} позже даты операции — опечатка?: ${nm(o)}.`, id);
+    if (o.wishConflict) add('w', `Пожелание не учтено: ${o.wishConflict}. ${nm(o)} → можно в другой зал или другой день.`, id);
+    if (inPlan && o.fbMiss) add('w', `Не успевает к ${hm(o.wish.fb)} (пожелание «${o.wish.text}»): ${nm(o)}.`, id);
+    if (inPlan && o.wish.room && o.room !== o.wish.room) add('i', `Просят ${o.wish.room}-ю операционную: ${nm(o)}.`, id, [{t: `→ в зал ${o.wish.room}`, f: () => moveOp(id, o.wish.room, 'ops')}]);
+    if (o.autoFrom && o.autoTo && inPlan) add('s', `Программа перенесла из зала ${o.autoFrom} в зал ${o.autoTo} (в зале ${o.autoFrom} не помещался): ${nm(o)}.`, id, [{t: `↩ вернуть в зал ${o.autoFrom}`, f: () => moveOp(id, o.autoFrom, 'ops')}]);
+    if (o.hungry && inPlan) add('i', `Поступит голодным, подача к ${hm(o.start)}: ${nm(o)}.`, id);
+    if (inPlan && o.nbWait) add('i', `Зал ${o.room} ждёт пациента до ${hm(o.start)} (${o.hungry ? 'поступает голодным' : 'пожелание «' + o.wish.text + '»'}): ${nm(o)}.`, id);
+    if (o.longStay && !o.reserve) add('i', `Лежит ${o.stay} дн. — поставлен с приоритетом: ${nm(o)}.`, id);
+    if (o.otherDays && o.otherDays.length) add('i', `Также стоит в плане на ${o.otherDays.join(', ')}: ${nm(o)}.`, id);
+    if (o.infection && inPlan) add('i', `Инфекция — последним в зале: ${nm(o)}.`, id);
+  }
+  for (const id of D.notPlaced) { const o = P.ops[id]; add(protectedOp(o) ? 'e' : 'w', `${protectedOp(o) ? (o.pay === 'ПМУ' ? 'ПМУ' : 'Долго лежит') + ' и н' : 'Н'}е вошёл в план: ${nm(o)}, ${durTxt(durOf(o))}${o.npWhy ? ' — ' + o.npWhy : ''}. Перетащите в зал, в резерв или перенесите на другой день.`, id); }
+  // пересечения людей
+  const seen = new Set();
+  for (const R of Object.values(D.rooms)) for (const id of R.ops) {
+    const o = P.ops[id];
+    for (const R2 of Object.values(D.rooms)) if (R2.n > R.n) for (const id2 of R2.ops) {
+      const x = P.ops[id2]; if (!(o.start < x.end && x.start < o.end)) continue;
+      const both = o.people.filter(p => x.people.includes(p));
+      for (const p of both) { const k = p + R.n + R2.n; if (seen.has(k)) continue; seen.add(k); add(p.startsWith('анест.') ? 'w' : 'e', `${p.replace('анест.', 'Анестезиолог ')} одновременно в зале ${R.n} (${hm(o.start)}–${hm(o.end)}) и в зале ${R2.n} (${hm(x.start)}–${hm(x.end)}).`, id2); }
+    }
+  }
+  // дубли
+  for (const d of D.dupLog) { const o = P.ops[d.kept]; add('s', `Дубль убран: ${nm(o)} стоял в зале ${d.keptRoom} и в зале ${d.removedRoom} (${d.removedDept}) — оставлен в зале ${d.keptRoom}.`, d.kept, [{t: `оставить в зале ${d.removedRoom}`, f: () => swapDup(d)}]); }
+  // одинаковое ФИО при разных данных
+  const byName = {};
+  allIds(D).forEach(id => { const k = personKey(P.ops[id]); if (k.length > 5) (byName[k] = byName[k] || []).push(id); });
+  Object.values(byName).filter(a => a.length > 1).forEach(a => add('w', `Возможный дубль (ФИО совпадает, но не все данные): ${P.ops[a[0]].name} — залы ${a.map(id => P.ops[id].room ?? 'не вошёл').join(', ')}. Проверьте.`, a[0]));
+  // резерв по клиникам
+  for (const c of ['В', 'Д']) {
+    const rs = Object.values(D.rooms).filter(R => roomClin(R.n) === c);
+    if (rs.some(R => R.ops.length) && !rs.some(R => R.reserve.length)) add('w', `${CLIN[c]}: нет резерва на случай отмены — простой зала при отмене.`);
+  }
+  if (D.cancelled.length) add('i', `Отменено в планах отделений (синим): ${D.cancelled.length}.`);
+  D.srcNotes.forEach(n => add('i', 'Пометка в плане — ' + n));
+  return A;
+}
+
+// =====================================================================
+//  Статистика
+// =====================================================================
+function dayStats(D) {
+  const rs = Object.values(D.rooms);
+  const inPlan = rs.flatMap(R => R.ops.map(id => P.ops[id]));
+  const used = rs.filter(R => R.ops.length);
+  const st = {date: D.key, wd: D.wd, final: !!D.final, ops: inPlan.length,
+    byClin: {'В': 0, 'Д': 0}, byDept: {}, byPay: {}, surg: 0, busy: 0, avail: 0, idle: 0, roomsUsed: used.length, roomsIdle: rs.length - used.length,
+    rooms2: used.filter(R => R.shiftUsed === 2).length, pmu: 0, hungry: 0, longStay: 0, reserve: rs.reduce((a, R) => a + R.reserve.length, 0),
+    notPlaced: D.notPlaced.length, cancelled: D.cancelled.length, dups: D.dupLog.length, over: inPlan.filter(o => o.over).length, conflicts: 0, firstStart: 0, byRoom: {}};
+  for (const o of inPlan) {
+    st.byClin[roomClin(o.room)]++; const d = o.srcDept || roomDept(o.room) || '—'; st.byDept[d] = (st.byDept[d] || 0) + 1; st.byPay[o.pay] = (st.byPay[o.pay] || 0) + 1;
+    st.surg += o.main || 0; st.busy += durOf(o); if (o.pay === 'ПМУ') st.pmu++; if (o.hungry) st.hungry++; if (o.longStay) st.longStay++;
+  }
+  for (const R of rs) { const len = (R.shiftUsed ? R.end : dayBounds(D, 1).end) - R.start; st.avail += R.ops.length ? len : 0; st.idle += R.ops.length ? Math.max(0, len - R.busy) : 0; st.byRoom[R.n] = R.ops.length ? Math.round(100 * R.busy / len) : 0; }
+  st.util = st.avail ? Math.round(100 * st.busy / st.avail) : 0;
+  st.conflicts = checks(D).filter(a => a.lvl === 'e').length;
+  return st;
+}
+const HKEY = 'zavob.stats.v1';
+const hist = () => { try { return JSON.parse(localStorage.getItem(HKEY) || '{}'); } catch (e) { return {}; } };
+const saveHist = h => { try { localStorage.setItem(HKEY, JSON.stringify(h)); return true; } catch (e) { return false; } };
+
+// =====================================================================
+//  Действия
+// =====================================================================
+function curDay() { return P && P.days[CUR]; }
+function findLoc(D, id) {
+  for (const R of Object.values(D.rooms)) { if (R.ops.includes(id)) return [R, 'ops']; if (R.reserve.includes(id)) return [R, 'reserve']; }
+  if (D.notPlaced.includes(id)) return [null, 'np'];
+  return [null, null];
+}
+function detach(D, id) { for (const R of Object.values(D.rooms)) { R.ops = R.ops.filter(x => x !== id); R.reserve = R.reserve.filter(x => x !== id); } D.notPlaced = D.notPlaced.filter(x => x !== id); }
+function moveOp(id, room, list, beforeId) {
+  const D = curDay(); snap();
+  const [R0] = findLoc(D, id);
+  detach(D, id);
+  const o = P.ops[id];
+  if (room == null || list === 'np') { D.notPlaced.push(id); }
+  else {
+    const R = D.rooms[room]; const arr = R[list];
+    const i = beforeId ? arr.indexOf(beforeId) : -1;
+    if (i >= 0) arr.splice(i, 0, id); else arr.push(id);
+    if (list === 'ops' && beforeId !== undefined) R.manual = true;
+    o.reserve = list === 'reserve';
+  }
+  if (R0 && R0.n !== room) { o.autoFrom = null; o.autoTo = null; }
+  recompute(D); render();
+}
+function moveStep(id, dir) {
+  const D = curDay(); const [R, lst] = findLoc(D, id); if (!R) return; snap();
+  const arr = R[lst]; const i = arr.indexOf(id), j = i + dir; if (j < 0 || j >= arr.length) return;
+  [arr[i], arr[j]] = [arr[j], arr[i]]; if (lst === 'ops') R.manual = true; recompute(D); render();
+}
+function swapDup(d) {
+  const D = curDay(); snap();
+  detach(D, d.kept);
+  D.rooms[d.removedRoom][d.removedList].push(d.kept);
+  D.dupLog = D.dupLog.map(x => x === d ? {...d, keptRoom: d.removedRoom, removedRoom: d.keptRoom, removedDept: P.ops[d.kept].srcDept} : x);
+  recompute(D); render();
+}
+function cancelOp(id) {
+  const D = curDay(); snap(); detach(D, id); D.cancelled.push(id); P.ops[id].cancelledByUser = true; recompute(D); render(); toast('Операция отменена (в плане не будет). Отменить: Ctrl+Z');
+}
+function newOp(room) {
+  const D = curDay(); snap();
+  const id = 'n' + Date.now();
+  P.ops[id] = {id, seq: 9999, no: '', noExtra: '', name: '', fioRest: [], ageTxt: '', hosp: dstr(D.date).slice(0, 5), payRaw: 'ОМС', ward: roomDept(room), dx: '', opname: '', timeTxt: 'кЭТН 1:00', team: '', anest: '', anWish: '', cancelled: false, late: false, hl: [], srcDept: roomDept(room), srcRoom: room, reserve: false};
+  derive(P.ops[id], D.date);
+  D.rooms[room].ops.push(id); recompute(D); render(); openEdit(id);
+}
+
+// =====================================================================
+//  Отрисовка
+// =====================================================================
+function toast(t, ms = 3200) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), ms); }
+
+function render() {
+  if (!P) return;
+  $('#drop').classList.add('hidden'); $('#work').classList.remove('hidden');
+  $('#bApprove').disabled = false;
+  renderDays(); renderWeek();
+  const D = curDay();
+  const st = dayStats(D);
+  renderKpis(D, st); renderTimeline(D); renderRooms(D); renderNotPlaced(D); renderAlerts(D);
+}
+
+function renderDays() {
+  $('#daybar').innerHTML = P.days.map((D, i) => {
+    const n = Object.values(D.rooms).reduce((a, R) => a + R.ops.length, 0);
+    return `<div class="day ${i === CUR ? 'on' : ''}" data-day="${i}">
+      <div class="w">${WD_NOM[D.wd]}</div>
+      <div class="d">${dstr(D.date)}</div>
+      <div style="margin-top:4px;display:flex;gap:4px;align-items:center">${D.sanitary ? '<span class="tag san">санитарный</span>' : D.final ? '<span class="tag fin">окончательный</span>' : '<span class="tag pre">предварительный</span>'}<span class="sub mono">${n} оп.</span></div>
+    </div>`;
+  }).join('') + (P.days.length ? `<div style="display:flex;flex-direction:column;gap:6px;justify-content:center;margin-left:6px">
+      <label class="chk"><input type="checkbox" id="cFinal" ${curDay().final ? 'checked' : ''}> окончательный план</label>
+      <label class="chk"><input type="checkbox" id="cSan" ${curDay().sanitary ? 'checked' : ''}> санитарный день (без операций)</label></div>
+      <div style="display:flex;flex-direction:column;gap:6px;justify-content:center">
+      <button class="btn sm" id="bRebuild" title="Собрать план дня заново по правилам из файлов (ваши правки этого дня сбросятся)">⟳ Пересобрать день</button>
+      <button class="btn sm" id="bAdd">＋ Ещё файлы</button></div>` : '');
+  $$('.day').forEach(e => e.onclick = () => { CUR = +e.dataset.day; SEL = null; render(); });
+  $('#cFinal').onchange = e => { snap(); curDay().final = e.target.checked; render(); };
+  $('#cSan').onchange = e => { snap(); curDay().sanitary = e.target.checked; render(); };
+  $('#bRebuild').onclick = () => rebuildDay();
+  $('#bAdd').onclick = () => $('#fIn').click();
+}
+
+function renderWeek() {
+  const box = $('#weekBox');
+  if (P.days.length < 2) { box.innerHTML = ''; return; }
+  const rows = [1,2,3,4,5,6,7].map(n => `<tr><td class="mono">зал ${n}</td><td class="sub">${esc(roomDept(n))}</td>${P.days.map(D => {
+    const R = D.rooms[n]; if (D.sanitary) return '<td><span class="sub">—</span></td>';
+    const len = (R.end || dayBounds(D, 1).end) - R.start, pct = R.ops.length ? Math.round(100 * (R.start + R.need - R.start) / (dayBounds(D, 2).end - R.start)) : 0;
+    const clr = R.ops.some(id => P.ops[id].over) ? 'var(--rd)' : R.shiftUsed === 2 ? 'var(--am)' : 'var(--gr)';
+    return `<td><div class="cellbar" title="${R.ops.length} оп., ${hm(R.start)}–${hm(R.start + R.need)}"><i style="width:${Math.min(100, pct)}%;background:${clr}"></i><em>${R.ops.length ? R.ops.length + ' · ' + (R.shiftUsed === 2 ? '2 см' : '1 см') : 'простой'}</em></div></td>`;
+  }).join('')}</tr>`).join('');
+  box.innerHTML = `<div class="sec-h">Неделя · загрузка залов</div><div class="panel week"><table class="wk"><tr><th>зал</th><th>отд.</th>${P.days.map(D => `<th>${WD_SH[D.wd]} ${dstr(D.date).slice(0, 5)}</th>`).join('')}</tr>${rows}</table>
+    <div class="note" style="margin-top:6px">Полоса — до какого часа занят зал (вся шкала — до конца 2-й смены). Зелёный — укладывается в 1-ю смену, жёлтый — нужна 2-я, красный — не помещается.</div></div>`;
+}
+
+function renderKpis(D, st) {
+  const k = (v, l, cls = '') => `<div class="kpi ${cls}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+  $('#kpis').innerHTML = D.sanitary ? k('—', 'санитарный день') : [
+    k(st.ops, 'операций в плане'),
+    k(st.util + '%', 'загрузка задействованных залов', st.util < 60 ? 'warn' : 'good'),
+    k(hm(st.surg), 'чистое операционное время'),
+    k(`${st.roomsUsed}<span class="sub"> / 7</span>`, 'залов задействовано', st.roomsIdle ? 'warn' : ''),
+    k(st.rooms2, 'залов во 2-ю смену', st.rooms2 ? 'warn' : ''),
+    k(st.pmu, 'ПМУ'),
+    k(st.reserve, 'в резерве', st.reserve ? '' : 'warn'),
+    k(st.notPlaced, 'не вошли', st.notPlaced ? 'bad' : 'good'),
+    k(st.conflicts, 'ошибок / пересечений', st.conflicts ? 'bad' : 'good'),
+  ].join('');
+}
+
+function renderTimeline(D) {
+  const t0 = 8 * 60, t1 = 21 * 60, X = m => ((m - t0) / (t1 - t0) * 100) + '%';
+  const {e1, e2, start} = dayBounds(D, 2);
+  let h = `<div class="tl-in"><div class="tl-axis">${Array.from({length: 14}, (_, i) => `<span style="left:${X(t0 + i * 60)}">${8 + i}:00</span>`).join('')}</div>`;
+  for (const n of [1,2,3,4,5,6,7]) {
+    const R = D.rooms[n];
+    h += `<div class="tl-row"><div class="tl-lab"><b>${n}</b> ${esc(roomDept(n))}<br><span class="sub">${R.ops.length ? (R.shiftUsed === 2 ? '2 смены' : '1 смена') : 'простой'}</span></div><div class="tl-track">
+      <div class="tl-open" style="left:${X(start)};width:calc(${X(R.end || e1)} - ${X(start)})"></div>
+      <div class="tl-shift s1" style="left:${X(e1)}" title="конец 1-й смены"></div><div class="tl-shift s2" style="left:${X(e2)}" title="конец 2-й смены"></div>`;
+    for (const id of R.ops) {
+      const o = P.ops[id]; if (o.start == null) continue;
+      const an = anOf(o), w = durOf(o) || 1;
+      h += `<div class="blk ${o.over ? 'over' : ''} ${SEL === id ? 'sel' : ''}" data-id="${id}" style="left:${X(o.start)};width:calc(${X(o.end)} - ${X(o.start)});background:${PAY_CLR[o.pay]}" title="${esc(`${hm(o.start)}–${hm(o.end)} · ${o.name} · ${ageShort(o)} · ${o.pay} · ${o.opname}`)}">
+        <div class="an" style="left:0;width:${an / 2 / w * 100}%"></div><div class="an" style="right:0;width:${an / 2 / w * 100}%"></div>
+        <span>${esc((o.name || '').split(' ')[0])} · ${esc(ageShort(o))}</span></div>`;
+    }
+    h += `</div></div>`;
+  }
+  h += `</div><div class="note" style="margin-top:8px;display:flex;gap:12px;flex-wrap:wrap">${PAYS.slice(0, 5).map(p => `<span><span class="pay" style="background:${PAY_CLR[p]}">${p}</span></span>`).join('')}<span>затемнённые края — наркоз (интубация / экстубация)</span><span>пунктир: конец 1-й и 2-й смены</span></div>`;
+  $('#tl').innerHTML = h;
+  $$('#tl .blk').forEach(b => b.onclick = () => { SEL = b.dataset.id; render(); const r = document.querySelector(`tr[data-id="${SEL}"]`); if (r) r.scrollIntoView({block: 'center', behavior: 'smooth'}); });
+}
+
+function opRow(o, i, R, lst) {
+  const flags = [
+    o.hungry ? '<span class="fl hg">голодным</span>' : '', o.longStay ? `<span class="fl ls">лежит ${o.stay} дн.</span>` : '',
+    o.infection ? '<span class="fl inf">инфекция</span>' : '', o.somatic ? '<span class="fl som">ГБ/СД</span>' : '',
+    o.autoTo && o.autoTo === R.n ? `<span class="fl mv">из зала ${o.autoFrom}</span>` : '', o.late ? '<span class="fl red">добавлен позже</span>' : '',
+    o.over ? '<span class="fl inf">не помещается</span>' : ''].join('');
+  const num = lst === 'reserve' ? 'Р-' + (i + 1) : R ? R.n + '-' + (i + 1) : '—';
+  const wish = o.wish.text ? `<div class="wish">${esc(o.wish.text)}</div>` : '';
+  return `<tr class="op ${lst === 'reserve' ? 'res' : ''} ${o.over ? 'over' : ''} ${SEL === o.id ? 'sel' : ''}" draggable="true" data-id="${o.id}" data-room="${R ? R.n : ''}" data-list="${lst}">
+    <td class="no" title="перетащите, чтобы переставить">⋮⋮ ${num}</td>
+    <td class="tm">${o.start != null ? hm(o.start) + '–' + hm(o.end) : '—'}<small>${durTxt(o.main)} + ${durTxt(anOf(o))}</small></td>
+    <td><div class="nm">${esc(o.name || '— без ФИО —')}</div><div class="sub">${esc(ageShort(o))} · госп. ${esc(o.hosp || '?')}${o.stay != null ? ` (${o.stay} дн.)` : ''} · ${esc(o.ward)}</div>${wish}<div class="flags">${flags}</div></td>
+    <td><span class="pay" style="background:${PAY_CLR[o.pay]}">${o.pay}</span></td>
+    <td><div>${esc(o.opname)}</div><div class="sub" title="${esc(o.dx)}">${esc(String(o.dx).slice(0, 110))}${String(o.dx).length > 110 ? '…' : ''}</div></td>
+    <td class="sub">${esc(o.timeTxt)}</td>
+    <td class="sub">${esc(String(o.team).replace(/\n/g, ', '))}${o.anest ? '<br>анест.: ' + esc(o.anest) : ''}</td>
+    <td class="act"><button data-a="up" title="выше">▲</button><button data-a="dn" title="ниже">▼</button><button data-a="ed" title="редактировать">✎</button>
+      <select class="mini" data-a="mv" title="перенести"><option value="">→</option>${[1,2,3,4,5,6,7].filter(n => !R || n !== R.n).map(n => `<option value="${n}">зал ${n}</option>`).join('')}${lst !== 'reserve' ? '<option value="res">в резерв</option>' : '<option value="ops">в план</option>'}<option value="np">не ставить</option><option value="cx">отменить</option></select></td>
+  </tr>`;
+}
+const TH = '<tr><th>№</th><th>время</th><th>пациент</th><th>оплата</th><th>операция / диагноз</th><th>анест. / длит.</th><th>бригада</th><th></th></tr>';
+
+function renderRooms(D) {
+  let h = '';
+  if (D.sanitary) { $('#rooms').innerHTML = '<div class="panel empty">Санитарный день — операций нет.</div>'; return; }
+  for (const c of ['В', 'Д']) {
+    h += `<div class="sec-h">${CLIN[c]}</div><div class="clin">`;
+    for (const n of [1,2,3,4,5,6,7].filter(n => roomClin(n) === c)) {
+      const R = D.rooms[n];
+      const pct = R.ops.length ? Math.min(100, Math.round(100 * R.need / (R.end - R.start))) : 0;
+      const cls = R.ops.some(id => P.ops[id].over) ? 'bad' : pct < 60 ? 'warn' : '';
+      h += `<div class="panel room" data-room="${n}">
+        <div class="room-h"><div class="room-n">${n}</div><div><div class="room-t">${n}-я операционная · ${esc(roomDept(n))}${R.depts.length && !R.depts.includes(roomDept(n)) ? ' <span class="sub">(план подали: ' + esc(R.depts.join(', ')) + ')</span>' : ''}</div>
+          <div class="room-s">Ответственные: <span contenteditable="true" data-resp="${n}" style="border-bottom:1px dashed var(--line2);outline:none">${esc(R.resp) || '—'}</span></div></div>
+          <div class="sp"></div>
+          <div class="room-s mono">${R.ops.length ? `${hm(R.start)}–${hm(R.start + R.need)} · занято ${durTxt(R.busy)} · свободно ${durTxt(R.free)}` : 'нет операций'}</div>
+          <div class="load ${cls}" title="${pct}% смены"><i style="width:${pct}%"></i></div>
+          <select class="mini" data-shift="${n}" title="смена"><option value="auto" ${R.shift === 'auto' ? 'selected' : ''}>авто (${R.shiftUsed === 2 ? '2 смены' : '1 смена'})</option><option value="1" ${R.shift === '1' ? 'selected' : ''}>1 смена до ${D.wd === 5 ? S.f1 : S.s1}</option><option value="2" ${R.shift === '2' ? 'selected' : ''}>2 смены до ${D.wd === 5 ? S.f2 : S.s2}</option></select>
+          ${R.manual ? `<button class="btn sm" data-auto="${n}" title="Порядок задан вручную. Вернуть порядок по правилам">↺ по правилам</button>` : '<span class="tag fin" title="порядок по правилам">авто</span>'}
+        </div>
+        <table class="ops"><thead>${TH}</thead><tbody class="drop-room" data-room="${n}" data-list="ops">${R.ops.map((id, i) => opRow(P.ops[id], i, R, 'ops')).join('') || `<tr><td colspan="8" class="empty">Перетащите сюда операцию${R.reserve.length ? ' или поставьте резерв' : ''}.</td></tr>`}</tbody>
+        ${R.reserve.length ? `<tbody><tr><td colspan="8" class="sub mono" style="padding-top:8px">РЕЗЕРВ</td></tr></tbody><tbody class="drop-room" data-room="${n}" data-list="reserve">${R.reserve.map((id, i) => opRow(P.ops[id], i, R, 'reserve')).join('')}</tbody>` : `<tbody class="drop-room" data-room="${n}" data-list="reserve"></tbody>`}</table>
+        <div class="room-foot"><button class="btn sm" data-new="${n}">＋ операция</button><span>Перетаскивайте строки мышью между залами и в резерв.</span></div>
+      </div>`;
+    }
+    h += '</div>';
+  }
+  $('#rooms').innerHTML = h;
+  bindRows($('#rooms'));
+  $$('[data-shift]').forEach(s => s.onchange = () => { snap(); D.rooms[s.dataset.shift].shift = s.value; recompute(D); render(); });
+  $$('[data-auto]').forEach(b => b.onclick = () => { snap(); D.rooms[b.dataset.auto].manual = false; recompute(D); render(); });
+  $$('[data-new]').forEach(b => b.onclick = () => newOp(+b.dataset.new));
+  $$('[data-resp]').forEach(e => e.onblur = () => { const v = e.textContent.trim(); if (v !== D.rooms[e.dataset.resp].resp && v !== '—') { snap(); D.rooms[e.dataset.resp].resp = v; } });
+}
+
+function renderNotPlaced(D) {
+  const el = $('#notPlaced');
+  if (!D.notPlaced.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="sec-h">Не вошли в план (${D.notPlaced.length})</div><div class="panel room"><table class="ops"><thead>${TH}</thead><tbody class="drop-room" data-room="" data-list="np">${D.notPlaced.map((id, i) => opRow(P.ops[id], i, null, 'np')).join('')}</tbody></table>
+  <div class="room-foot">Перетащите в зал или в резерв. Если оставить здесь — в утверждённый план не попадут.</div></div>`;
+  bindRows(el);
+}
+
+let DRAG = null;
+function bindRows(root) {
+  root.querySelectorAll('tr.op').forEach(tr => {
+    const id = tr.dataset.id;
+    tr.onclick = e => { if (e.target.closest('button,select,[contenteditable]')) return; SEL = id; render(); };
+    tr.ondblclick = () => openEdit(id);
+    tr.ondragstart = e => { DRAG = id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); };
+    tr.ondragover = e => { e.preventDefault(); tr.classList.add('drag-over'); };
+    tr.ondragleave = () => tr.classList.remove('drag-over');
+    tr.ondrop = e => { e.preventDefault(); e.stopPropagation(); tr.classList.remove('drag-over'); if (!DRAG || DRAG === id) return; const tb = tr.parentElement; moveOp(DRAG, tb.dataset.room ? +tb.dataset.room : null, tb.dataset.list, id); DRAG = null; };
+    tr.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => { if (b.dataset.a === 'up') moveStep(id, -1); else if (b.dataset.a === 'dn') moveStep(id, 1); else openEdit(id); });
+    const sel = tr.querySelector('select[data-a]');
+    sel.onchange = () => { const v = sel.value; if (!v) return; const D = curDay(); const [R] = findLoc(D, id);
+      if (v === 'res') moveOp(id, R ? R.n : P.ops[id].srcRoom, 'reserve'); else if (v === 'ops') moveOp(id, R ? R.n : P.ops[id].srcRoom, 'ops'); else if (v === 'np') moveOp(id, null, 'np'); else if (v === 'cx') cancelOp(id); else moveOp(id, +v, 'ops'); };
+  });
+  root.querySelectorAll('tbody.drop-room').forEach(tb => {
+    tb.ondragover = e => { e.preventDefault(); tb.classList.add('drag-over'); };
+    tb.ondragleave = () => tb.classList.remove('drag-over');
+    tb.ondrop = e => { e.preventDefault(); tb.classList.remove('drag-over'); if (!DRAG) return; moveOp(DRAG, tb.dataset.room ? +tb.dataset.room : null, tb.dataset.list, null); DRAG = null; };
+  });
+}
+
+function renderAlerts(D) {
+  const A = checks(D);
+  const cnt = l => A.filter(a => a.lvl === l).length;
+  const F = {all: 'все', e: 'ошибки ' + cnt('e'), w: 'внимание ' + cnt('w'), i: 'инфо ' + cnt('i'), s: 'сделано ' + cnt('s')};
+  const list = A.filter(a => FILTER === 'all' || a.lvl === FILTER).sort((a, b) => 'ewsi'.indexOf(a.lvl) - 'ewsi'.indexOf(b.lvl));
+  $('#alerts').innerHTML = `<div class="sec-h">Проверки · ${A.length}</div><div class="filt">${Object.entries(F).map(([k, v]) => `<button data-f="${k}" class="${FILTER === k ? 'on' : ''}">${v}</button>`).join('')}</div>` +
+    (list.map((a, i) => `<div class="al ${a.lvl}" data-i="${i}" data-id="${a.id || ''}"><div class="ic"></div><div>${esc(a.txt)}${a.acts.length ? `<div class="act">${a.acts.map((x, j) => `<button class="btn sm" data-x="${j}">${esc(x.t)}</button>`).join('')}</div>` : ''}</div></div>`).join('') || '<div class="empty">Замечаний нет.</div>');
+  $$('#alerts .filt button').forEach(b => b.onclick = () => { FILTER = b.dataset.f; renderAlerts(D); });
+  $$('#alerts .al').forEach(el => {
+    const a = list[+el.dataset.i];
+    el.onclick = e => { if (e.target.closest('button')) return; if (a.id) { SEL = a.id; render(); const r = document.querySelector(`tr[data-id="${a.id}"]`); if (r) r.scrollIntoView({block: 'center', behavior: 'smooth'}); } };
+    el.querySelectorAll('[data-x]').forEach(b => b.onclick = () => a.acts[+b.dataset.x].f());
+  });
+}
+
+// ---------- редактор операции ----------
+function openEdit(id) {
+  const o = P.ops[id]; const D = curDay(); SEL = id;
+  const f = (k, l, v, ta) => `<label class="fld"><span>${l}</span>${ta ? `<textarea data-k="${k}">${esc(v)}</textarea>` : `<input data-k="${k}" value="${esc(v)}">`}</label>`;
+  $('#drawer').innerHTML = `<header><b>Операция</b><span class="sub mono">${o.srcDept ? 'из плана ' + esc(o.srcDept) + ', зал ' + o.srcRoom : 'добавлена вручную'}</span><div class="sp"></div><button class="btn sm ghost" id="dClose">✕</button></header>
+  <div class="body">
+    ${f('name', 'Ф.И.О.', o.name)}
+    ${f('fioRest', '№ и/б, пометки (каждая с новой строки)', (o.fioRest || []).join('\n'), true)}
+    <div class="row3">${f('ageTxt', 'Возраст', o.ageTxt)}${f('hosp', 'Дата госпит.', o.hosp)}<label class="fld"><span>Вид оплаты</span><select data-k="payRaw">${PAYS.slice(0, 5).map(p => `<option ${o.pay === p ? 'selected' : ''}>${p}</option>`).join('')}${o.pay === '?' ? `<option selected>${esc(o.payRaw)}</option>` : ''}</select></label></div>
+    <div class="row2">${f('ward', '№ палаты / отделение', o.ward)}${f('timeTxt', 'ЭТН / м/а · время операции', o.timeTxt)}</div>
+    ${f('dx', 'Диагноз', o.dx, true)}
+    ${f('opname', 'Название операции', o.opname, true)}
+    <div class="row2">${f('team', 'Бригада (каждый с новой строки)', o.team, true)}${f('anest', 'Анестезиолог', o.anest)}</div>
+    ${f('wishExtra', 'Пожелания (например: «2 очередь», «с 11:00», «консультации до 10:30», «до 17:00»)', [o.noExtra, o.anWish, o.wishExtra].filter(Boolean).join('; '), true)}
+    <label class="chk"><input type="checkbox" data-c="hungryForce" ${o.hungry ? 'checked' : ''}> Поступит голодным (в день операции)</label>
+    <label class="chk"><input type="checkbox" data-c="infForce" ${o.infection ? 'checked' : ''}> Инфекция (идёт последним)</label>
+    <div class="note" style="margin-top:10px">Расчёт: операция ${durTxt(o.main)} + наркоз ${durTxt(anOf(o))}${o.anPlan != null ? ' (как в плане)' : o.etn ? ' (в плане не указан — по настройке)' : ''}. Приоритет: ${roomClin(o.room || o.srcRoom) === 'Д' ? 'детская клиника — младше раньше' : 'взрослая — старше раньше'}, затем ${o.pay}${o.longStay ? ', лежит ' + o.stay + ' дн.' : ''}.</div>
+  </div>
+  <footer><button class="btn pri" id="dSave">Сохранить</button><button class="btn" id="dCancel">Закрыть</button><div class="sp"></div><button class="btn" id="dDel" title="Отменить операцию (в плане не будет)">Отменить операцию</button></footer>`;
+  $('#drawer').classList.add('open'); $('#shade').classList.add('on');
+  const close = () => { $('#drawer').classList.remove('open'); $('#shade').classList.remove('on'); };
+  $('#dClose').onclick = close; $('#dCancel').onclick = close; $('#shade').onclick = close;
+  $('#dDel').onclick = () => { close(); cancelOp(id); };
+  $('#dSave').onclick = () => {
+    snap();
+    $$('#drawer [data-k]').forEach(e => { const k = e.dataset.k; o[k] = k === 'fioRest' ? e.value.split('\n').map(s => s.trim()).filter(Boolean) : e.value; });
+    o.noExtra = ''; o.anWish = '';
+    const hg = $('#drawer [data-c="hungryForce"]').checked, inf = $('#drawer [data-c="infForce"]').checked;
+    o.hungryForce = null; o.infForce = null; derive(o, D.date);
+    if (hg !== o.hungry) o.hungryForce = hg; if (inf !== o.infection) o.infForce = inf; derive(o, D.date);
+    recompute(D); close(); render(); toast('Сохранено, время пересчитано');
+  };
+}
+
+function rebuildDay() {
+  if (!P.raw) return toast('Исходные файлы не сохранены — загрузите их заново');
+  if (!confirm('Собрать этот день заново по правилам? Ваши правки этого дня будут сброшены.')) return;
+  snap();
+  const keep = P.days.map(d => ({key: d.key, final: d.final, sanitary: d.sanitary}));
+  const raw = P.raw, cur = curDay().key;
+  const saved = JSON.parse(JSON.stringify(P.days.filter(d => d.key !== cur)));
+  const savedOps = P.ops;
+  build(raw); P.raw = raw;
+  // остальные дни оставляем как были
+  P.days = P.days.map(d => { if (d.key === cur) return d; const s = saved.find(x => x.key === d.key); if (!s) return d; s.date = new Date(s.date); return s; });
+  for (const d of P.days) if (d.key !== cur) allIds(d).concat(d.cancelled).forEach(id => { if (savedOps[id]) P.ops[id] = savedOps[id]; });
+  P.days.forEach(d => { const k = keep.find(x => x.key === d.key); if (k) { d.final = k.final; d.sanitary = k.sanitary; } recompute(d); });
+  render(); toast('День пересобран по правилам');
+}
+
+// =====================================================================
+//  Загрузка файлов
+// =====================================================================
+async function loadFiles(list) {
+  const parsed = [], errs = [];
+  for (const f of list) {
+    if (!/\.docx$/i.test(f.name)) { errs.push(f.name + ': нужен файл .docx'); continue; }
+    try { parsed.push(parseFile(await unzipEntry(await f.arrayBuffer(), 'word/document.xml'), f.name)); }
+    catch (e) { errs.push(f.name + ': ' + e.message); }
+  }
+  if (!parsed.length) { toast('Не удалось прочитать: ' + errs.join('; '), 7000); return; }
+  const prev = P && P.raw ? P.raw.filter(r => !parsed.some(p => p.fname === r.fname)) : [];
+  const raw = [...prev, ...parsed];
+  build(raw); P.raw = raw; CUR = 0; UNDO = []; SEL = null;
+  $('#files').innerHTML = P.files.map(f => `<span class="chip ok">${esc(f.dept || '?')} · ${esc(f.fname)} · дней: ${f.days}</span>`).join('');
+  render();
+  toast(`Прочитано файлов: ${parsed.length}${errs.length ? '. Ошибки: ' + errs.join('; ') : ''}. Дней в плане: ${P.days.length}.`, 6000);
+}
+
+// =====================================================================
+//  Документ для печати: одна модель → Word (.docx) и PDF
+// =====================================================================
+const COLW = [11, 34, 13, 15, 17, 18, 50, 50, 20, 28, 21]; // мм, сумма 277 (А4 альбомная, поля 10 мм)
+const HEAD = ['№', 'Ф.И.О.\n№ и/б', 'Возраст', 'Дата\nгоспит.', 'Вид оплаты', '№ палаты/\nотделение', 'Диагноз', 'Название операции', 'ЭТН/м/а\nВремя операции', 'Операционная бригада\n(хирург/ассистенты)', 'Анестезиолог'];
+const R_ = (t, o = {}) => Object.assign({t: String(t ?? '')}, o);
+const P_ = (runs, o = {}) => Object.assign({k: 'p', runs: Array.isArray(runs) ? runs : [R_(runs)]}, o);
+const txtCell = (t, o) => String(t ?? '').split('\n').filter(s => s.trim()).map(s => [R_(s, o)]);
+
+function roomTitle(D, R) {
+  const b = dayBounds(D, R.shiftUsed || 1);
+  return `${R.n}я операционная – ${R.shiftUsed === 2 ? '2 смены' : '1 смена'} (операционное время с ${hm(b.start)} до ${hm(b.end)})${D.wd === 5 ? ' Генеральная уборка операционных' : ''} Ответственные хирурги: ${R.resp || [...new Set(R.ops.map(id => P.ops[id].people.find(p => !p.startsWith('анест.'))).filter(Boolean))].join(', ')}`;
+}
+function opCells(o, num) {
+  const wishLines = [o.noExtra, ...(o.fioRest || []).filter(l => !/^\s*[\d\s/№-]+\s*$/.test(l) && !/^[ABОАВ0]{1,2}\s*\(|Rh|резус|групп/i.test(l)), o.anWish, o.wishExtra].filter(Boolean);
+  const infoLines = (o.fioRest || []).filter(l => !wishLines.includes(l));
+  const dx = [];
+  if (o.hungry) dx.push([R_('Поступит голодным', {b: true, color: '7030A0'})]);
+  for (const l of String(o.dx || '').split('\n').filter(s => s.trim())) dx.push([R_(l, o.infection && INF_RE.test(l) ? {b: true, hl: 'yellow'} : {})]);
+  if (o.infection && !String(o.dx).split('\n').some(l => INF_RE.test(l))) dx.push([R_('Инфекция', {b: true, hl: 'yellow'})]);
+  return [
+    [[R_(num, {b: true})], ...(S.showTimes && o.start != null ? [[R_('≈' + hm(o.start))]] : [])],
+    [[R_(o.name)], ...infoLines.map(l => [R_(l)]), ...wishLines.map(l => [R_(l, {color: 'FF0000'})])],
+    txtCell(o.ageTxt), [[R_(o.hosp, o.hungry ? {b: true, color: '7030A0'} : {})]], [[R_(o.pay === '?' ? o.payRaw : o.pay)]], txtCell(o.ward),
+    dx, txtCell(o.opname), txtCell(o.timeTxt), txtCell(o.team), txtCell(o.anest)
+  ];
+}
+function docModel(days) {
+  const B = [];
+  const chief = S.chief || P.chief || '', anest = S.anest || P.anest || '';
+  days.forEach((D, di) => {
+    if (di) B.push({k: 'break'});
+    B.push(P_([R_('«Утверждаю»', {b: true})], {align: 'right'}));
+    B.push(P_(`Главный врач стационара_______________ ${chief}`, {align: 'right'}));
+    if (!D.final) B.push(P_([R_('ПРЕДВАРИТЕЛЬНЫЙ ПЛАН', {b: true, color: 'C00000'})], {align: 'center'}));
+    for (const c of ['В', 'Д']) {
+      const rooms = [1,2,3,4,5,6,7].filter(n => roomClin(n) === c).map(n => D.rooms[n]).filter(R => R.ops.length || R.reserve.length);
+      if (!rooms.length) continue;
+      B.push(P_([R_(CLIN[c], {b: true})], {align: 'center'}));
+      B.push(P_([R_(`План операций на ${WD_ACC[D.wd]} ${dstr(D.date)} года`, {b: true})], {align: 'center'}));
+      const rows = [{type: 'head', cells: HEAD.map(h => txtCell(h, {b: true}))}];
+      for (const R of rooms) {
+        rows.push({type: 'room', cells: [[[R_(roomTitle(D, R), {b: true})]]]});
+        R.ops.forEach((id, i) => { const o = P.ops[id]; rows.push({type: 'op', fill: o.pay === 'ПМУ' ? 'C6EFCE' : null, cells: opCells(o, `${R.n}-${i + 1}`)}); });
+        R.reserve.forEach((id, i) => { const o = P.ops[id]; rows.push({type: 'op', fill: o.pay === 'ПМУ' ? 'C6EFCE' : null, cells: opCells(o, `Р-${i + 1}`)}); });
+      }
+      B.push({k: 'table', widths: COLW, rows});
+    }
+    B.push(P_(''));
+    B.push(P_(`Заведующий операционным блоком _______________ / ${S.head || ''} /`));
+    B.push(P_(`Зав. отделением анестезиологии-реанимации _______________ / ${anest} /`));
+  });
+  return B;
+}
+
+// ---------- Word (.docx) без библиотек ----------
+const xe = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+function wRun(r, sz = 20) {
+  const pr = `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>${r.b ? '<w:b/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}<w:sz w:val="${sz}"/>${r.hl ? `<w:highlight w:val="${r.hl}"/>` : ''}`;
+  return `<w:r><w:rPr>${pr}</w:rPr><w:t xml:space="preserve">${xe(r.t)}</w:t></w:r>`;
+}
+function wPara(runs, align, sz) { return `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>${align ? `<w:jc w:val="${align === 'right' ? 'right' : align === 'center' ? 'center' : 'left'}"/>` : ''}</w:pPr>${runs.map(r => wRun(r, sz)).join('')}</w:p>`; }
+function toDocx(B) {
+  const tw = mm => Math.round(mm * 56.69);
+  let body = '';
+  for (const b of B) {
+    if (b.k === 'p') body += wPara(b.runs, b.align, 22);
+    else if (b.k === 'break') body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+    else if (b.k === 'table') {
+      const grid = b.widths.map(w => `<w:gridCol w:w="${tw(w)}"/>`).join('');
+      let rows = '';
+      for (const r of b.rows) {
+        const fill = r.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.fill}"/>` : '';
+        rows += `<w:tr>${r.type === 'head' ? '<w:trPr><w:tblHeader/></w:trPr>' : '<w:trPr><w:cantSplit/></w:trPr>'}`;
+        if (r.type === 'room') rows += `<w:tc><w:tcPr><w:tcW w:w="${tw(b.widths.reduce((a, c) => a + c, 0))}" w:type="dxa"/><w:gridSpan w:val="${b.widths.length}"/></w:tcPr>${r.cells[0].map(p => wPara(p, 'center', 20)).join('')}</w:tc>`;
+        else r.cells.forEach((c, i) => { rows += `<w:tc><w:tcPr><w:tcW w:w="${tw(b.widths[i])}" w:type="dxa"/>${fill}</w:tcPr>${(c.length ? c : [[R_('')]]).map(p => wPara(p, r.type === 'head' ? 'center' : null, 20)).join('')}</w:tc>`; });
+        rows += '</w:tr>';
+      }
+      body += `<w:tbl><w:tblPr><w:tblW w:w="${tw(b.widths.reduce((a, c) => a + c, 0))}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('')}</w:tblBorders><w:tblCellMar><w:left w:w="57" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows}</w:tbl><w:p/>`;
+    }
+  }
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567" w:header="284" w:footer="284" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const files = {
+    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    'word/document.xml': doc
+  };
+  return new Blob([zipStore(files)], {type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipStore(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for (const [name, txt] of Object.entries(files)) {
+    const nb = enc.encode(name), data = enc.encode(txt), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nb.length, true);
+    parts.push(new Uint8Array(h.buffer), nb, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
+    cen.push(new Uint8Array(c.buffer), nb);
+    off += 30 + nb.length + data.length;
+  }
+  const cl = cen.reduce((a, b) => a + b.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, Object.keys(files).length, true); e.setUint16(10, Object.keys(files).length, true); e.setUint32(12, cl, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(e.buffer)]);
+}
+
+// ---------- PDF: страницы рисуются на canvas и собираются в PDF без библиотек ----------
+const PDF_DPI = 170, MM = PDF_DPI / 25.4, PW = Math.round(297 * MM), PH = Math.round(210 * MM), MARG = 10 * MM;
+const FAM = '"Times New Roman", Times, "Liberation Serif", serif';
+const fontOf = (r, pt) => `${r.b ? 'bold ' : ''}${Math.round(pt / 72 * PDF_DPI)}px ${FAM}`;
+function layout(ctx, paras, width, pt) {
+  const lh = pt / 72 * PDF_DPI * 1.18, lines = [];
+  for (const runs of paras) {
+    let line = [], x = 0;
+    const words = [];
+    runs.forEach(r => String(r.t).split(/(\s+)/).filter(s => s !== '').forEach(w => words.push({w, r})));
+    for (const {w, r} of words) {
+      ctx.font = fontOf(r, pt);
+      let ww = ctx.measureText(w).width;
+      if (/^\s+$/.test(w)) { if (x === 0) continue; line.push({t: ' ', r, x, w: ww}); x += ww; continue; }
+      if (x + ww > width && x > 0) { while (line.length && line[line.length - 1].t === ' ') { x -= line.pop().w; } lines.push(line); line = []; x = 0; }
+      if (ww > width) { // очень длинное слово — режем
+        let s = w; while (s) { let k = s.length; while (k > 1 && ctx.measureText(s.slice(0, k)).width > width - x) k--; line.push({t: s.slice(0, k), r, x, w: ctx.measureText(s.slice(0, k)).width}); s = s.slice(k); if (s) { lines.push(line); line = []; x = 0; } else x += line[line.length - 1].w; }
+        continue;
+      }
+      line.push({t: w, r, x, w: ww}); x += ww;
+    }
+    lines.push(line);
+  }
+  return {lines, lh, h: lines.length * lh};
+}
+function drawLines(ctx, L, x0, y0, pt, align, width) {
+  L.lines.forEach((line, i) => {
+    const lw = line.length ? line[line.length - 1].x + line[line.length - 1].w : 0;
+    const dx = align === 'center' ? (width - lw) / 2 : align === 'right' ? width - lw : 0;
+    for (const s of line) {
+      ctx.font = fontOf(s.r, pt);
+      const y = y0 + i * L.lh;
+      if (s.r.hl) { ctx.fillStyle = s.r.hl === 'yellow' ? '#ffff00' : '#00ff00'; ctx.fillRect(x0 + dx + s.x, y + L.lh * .08, s.w, L.lh * .92); }
+      ctx.fillStyle = s.r.color ? '#' + s.r.color : '#000'; ctx.textBaseline = 'top';
+      ctx.fillText(s.t, x0 + dx + s.x, y + L.lh * .12);
+    }
+  });
+}
+function renderPages(B) {
+  const pages = []; let cv, ctx, y;
+  const newPage = () => { cv = document.createElement('canvas'); cv.width = PW; cv.height = PH; ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PW, PH); pages.push(cv); y = MARG; };
+  newPage();
+  const W = PW - 2 * MARG, pad = 1.1 * MM;
+  for (const b of B) {
+    if (b.k === 'break') { newPage(); continue; }
+    if (b.k === 'p') { const L = layout(ctx, [b.runs], W, 11); if (y + L.h > PH - MARG) newPage(); drawLines(ctx, L, MARG, y, 11, b.align, W); y += L.h; continue; }
+    const ws = b.widths.map(w => w * MM), tot = ws.reduce((a, c) => a + c, 0);
+    const meas = r => r.type === 'room' ? [layout(ctx, r.cells[0], tot - 2 * pad, 9.5)] : r.cells.map((c, i) => layout(ctx, c.length ? c : [[R_('')]], ws[i] - 2 * pad, 9));
+    const head = b.rows[0], headL = meas(head), headH = Math.max(...headL.map(l => l.h)) + 2 * pad;
+    const drawRow = (r, Ls, h) => {
+      let x = MARG;
+      if (r.type === 'room') { ctx.fillStyle = '#f2f2f2'; ctx.fillRect(x, y, tot, h); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(x, y, tot, h); drawLines(ctx, Ls[0], x + pad, y + pad, 9.5, 'center', tot - 2 * pad); return; }
+      Ls.forEach((L, i) => { if (r.fill) { ctx.fillStyle = '#' + r.fill; ctx.fillRect(x, y, ws[i], h); } ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(x, y, ws[i], h); drawLines(ctx, L, x + pad, y + pad, 9, r.type === 'head' ? 'center' : 'left', ws[i] - 2 * pad); x += ws[i]; });
+    };
+    if (y + headH + 30 > PH - MARG) newPage();
+    drawRow(head, headL, headH); y += headH;
+    for (const r of b.rows.slice(1)) {
+      const Ls = meas(r), h = Math.max(...Ls.map(l => l.h)) + 2 * pad;
+      if (y + h > PH - MARG) { newPage(); drawRow(head, headL, headH); y += headH; }
+      drawRow(r, Ls, h); y += h;
+    }
+    y += 3 * MM;
+  }
+  return pages;
+}
+async function toPdf(B) {
+  const pages = renderPages(B);
+  const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+  const push = x => { const u = typeof x === 'string' ? enc.encode(x) : x; parts.push(u); len += u.length; };
+  const obj = (n, body) => { offs[n] = len; push(`${n} 0 obj\n`); body.forEach(push); push('\nendobj\n'); };
+  push('%PDF-1.4\n'); push(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  const n = pages.length, kidsRef = pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
+  obj(1, ['<< /Type /Catalog /Pages 2 0 R >>']);
+  obj(2, [`<< /Type /Pages /Kids [${kidsRef}] /Count ${n} >>`]);
+  for (let i = 0; i < n; i++) {
+    const jpg = await new Promise(r => pages[i].toBlob(r, 'image/jpeg', 0.9)).then(b => b.arrayBuffer()).then(a => new Uint8Array(a));
+    const pn = 3 + i * 3, im = pn + 1, cs = pn + 2;
+    obj(pn, [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${cs} 0 R >>`]);
+    obj(im, [`<< /Type /XObject /Subtype /Image /Width ${PW} /Height ${PH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, '\nendstream']);
+    const c = 'q 841.89 0 0 595.28 0 0 cm /Im0 Do Q';
+    obj(cs, [`<< /Length ${c.length} >>\nstream\n${c}\nendstream`]);
+  }
+  const xref = len, total = 3 + n * 3;
+  push(`xref\n0 ${total}\n0000000000 65535 f \n` + Array.from({length: total - 1}, (_, i) => String(offs[i + 1]).padStart(10, '0') + ' 00000 n \n').join(''));
+  push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(parts, {type: 'application/pdf'});
+}
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+
+// ---------- утверждение ----------
+function approveDialog() {
+  const days = P.days.filter(d => !d.sanitary);
+  const errs = days.map(D => [D, checks(D).filter(a => a.lvl === 'e').length]);
+  $('#modal').innerHTML = `<h3>Утвердить план</h3>
+    <p class="note">Скачаются два файла: Word (.docx) и PDF, в формате плана на утверждение главному врачу. Статистика выбранных дней сохранится (только цифры, без пациентов).</p>
+    ${days.map((D, i) => `<label class="chk"><input type="checkbox" data-d="${D.key}" ${P.days.indexOf(D) === CUR || days.length > 1 ? 'checked' : ''}> <b class="mono">${WD_SH[D.wd]} ${dstr(D.date)}</b> ${D.final ? '<span class="tag fin">окончательный</span>' : '<span class="tag pre">предварительный</span>'} ${errs[i][1] ? `<span class="fl inf">ошибок: ${errs[i][1]}</span>` : ''}</label>`).join('')}
+    <label class="chk"><input type="checkbox" id="mTimes" ${S.showTimes ? 'checked' : ''}> добавить в № расчётное время начала (≈9:40)</label>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn pri" id="mGo">Утвердить и скачать</button><button class="btn" id="mNo">Отмена</button></div>`;
+  $('#modal').classList.add('on'); $('#shade').classList.add('on');
+  const close = () => { $('#modal').classList.remove('on'); $('#shade').classList.remove('on'); };
+  $('#mNo').onclick = close; $('#shade').onclick = close;
+  $('#mGo').onclick = async () => {
+    const keys = $$('#modal [data-d]').filter(c => c.checked).map(c => c.dataset.d);
+    if (!keys.length) return toast('Выберите хотя бы один день');
+    S.showTimes = $('#mTimes').checked; saveS();
+    const sel = P.days.filter(d => keys.includes(d.key));
+    $('#mGo').disabled = true; $('#mGo').textContent = 'Готовлю файлы…';
+    try {
+      const B = docModel(sel);
+      const nm = 'Plan_operaciy_' + (sel.length === 1 ? dstr(sel[0].date) : dstr(sel[0].date).slice(0, 5) + '-' + dstr(sel[sel.length - 1].date)) + (sel.some(d => !d.final) ? '_predvaritelny' : '');
+      download(toDocx(B), nm + '.docx');
+      const pdf = await toPdf(B);
+      setTimeout(() => download(pdf, nm + '.pdf'), 600);
+      const h = hist();
+      for (const D of sel) { const st = dayStats(D); st.savedAt = new Date().toISOString(); const old = h[D.key]; if (!old || !old.final || st.final) h[D.key] = st; }
+      const ok = saveHist(h);
+      close(); toast(`Готово: ${nm}.docx и .pdf${ok ? '. Статистика сохранена.' : '. Статистику сохранить не удалось (браузер запретил хранилище).'}`, 6000);
+    } catch (e) { toast('Ошибка при создании файлов: ' + e.message, 8000); $('#mGo').disabled = false; $('#mGo').textContent = 'Утвердить и скачать'; }
+  };
+}
+
+// =====================================================================
+//  Вкладка «Статистика»
+// =====================================================================
+function renderStats() {
+  const h = hist(); const all = Object.values(h).sort((a, b) => a.date < b.date ? -1 : 1);
+  const fin = all.filter(x => x.final);
+  const avg = (arr, f) => arr.length ? arr.reduce((a, x) => a + f(x), 0) / arr.length : 0;
+  const cur = P ? dayStats(curDay()) : null;
+  const sumObj = (arr, k) => arr.reduce((acc, x) => { for (const [kk, v] of Object.entries(x[k] || {})) acc[kk] = (acc[kk] || 0) + v; return acc; }, {});
+  const tbl = (obj, tot) => `<table class="st">${Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v}</td><td style="width:45%"><div class="bar" style="width:${tot ? Math.round(100 * v / tot) : 0}%"></div></td><td class="n">${tot ? Math.round(100 * v / tot) : 0}%</td></tr>`).join('') || '<tr><td class="sub">нет данных</td></tr>'}</table>`;
+  const curCard = cur ? `<div class="panel card"><h4>Текущий день · ${WD_SH[cur.wd]} ${cur.date.split('-').reverse().join('.')}</h4><table class="st">
+    ${[['Операций в плане', cur.ops], ['Взрослая / детская клиника', cur.byClin['В'] + ' / ' + cur.byClin['Д']], ['Чистое операционное время', hm(cur.surg)], ['Время залов с наркозом', hm(cur.busy)], ['Загрузка задействованных залов', cur.util + '%'], ['Простой в задействованных залах', hm(cur.idle)], ['Залов задействовано / без операций', cur.roomsUsed + ' / ' + cur.roomsIdle], ['Залов во 2-ю смену', cur.rooms2], ['ПМУ', cur.pmu], ['Поступят голодными', cur.hungry], ['Лежат ≥ ' + S.longStay + ' дн.', cur.longStay], ['В резерве', cur.reserve], ['Не вошли в план', cur.notPlaced], ['Отменено отделениями', cur.cancelled], ['Дублей убрано', cur.dups]].map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('')}
+    </table><div style="margin-top:8px"><h4>По видам оплаты</h4>${tbl(cur.byPay, cur.ops)}</div><div style="margin-top:8px"><h4>По отделениям</h4>${tbl(cur.byDept, cur.ops)}</div><div style="margin-top:8px"><h4>Загрузка залов, %</h4>${tbl(Object.fromEntries(Object.entries(cur.byRoom).map(([k, v]) => ['зал ' + k, v])), 100)}</div></div>` : `<div class="panel card"><h4>Текущий день</h4><p class="note">Загрузите планы отделений.</p></div>`;
+  const byWd = [1,2,3,4,5].map(w => { const a = fin.filter(x => x.wd === w); return [WD_SH[w], a.length, avg(a, x => x.ops).toFixed(1), Math.round(avg(a, x => x.util)) + '%', avg(a, x => x.rooms2).toFixed(1)]; });
+  const last = fin.slice(-30), maxOps = Math.max(1, ...last.map(x => x.ops));
+  const chart = last.length ? `<svg viewBox="0 0 ${last.length * 22 + 10} 130" style="width:100%;height:150px">${last.map((x, i) => `<g><rect x="${5 + i * 22}" y="${110 - x.util}" width="14" height="${x.util}" rx="2" fill="var(--cy)" opacity=".85"><title>${x.date}: загрузка ${x.util}%, операций ${x.ops}</title></rect><text x="${12 + i * 22}" y="124" font-size="8" text-anchor="middle" fill="var(--tx3)">${x.date.slice(8)}</text></g>`).join('')}<line x1="0" x2="${last.length * 22 + 10}" y1="10" y2="10" stroke="var(--line2)" stroke-dasharray="3 3"/></svg><div class="note">Загрузка задействованных залов по дням (верхняя линия — 100%).</div>` : '<p class="note">Пока нет утверждённых окончательных планов.</p>';
+  $('#tab-stats').innerHTML = `<div class="cards">${curCard}
+    <div class="panel card"><h4>За всё время · окончательные планы</h4><table class="st">
+      ${[['Дней в статистике', fin.length + (all.length - fin.length ? ` (+ предварительных: ${all.length - fin.length})` : '')], ['Период', fin.length ? fin[0].date.split('-').reverse().join('.') + ' — ' + fin[fin.length - 1].date.split('-').reverse().join('.') : '—'], ['Операций всего', fin.reduce((a, x) => a + x.ops, 0)], ['В среднем операций в день', avg(fin, x => x.ops).toFixed(1)], ['Средняя загрузка залов', Math.round(avg(fin, x => x.util)) + '%'], ['Среднее чистое операционное время в день', hm(avg(fin, x => x.surg))], ['Средний простой в день (задейств. залы)', hm(avg(fin, x => x.idle))], ['Залов без операций, в среднем', avg(fin, x => x.roomsIdle).toFixed(1)], ['Залов во 2-ю смену, в среднем', avg(fin, x => x.rooms2).toFixed(1)], ['Не вошли в план, в среднем', avg(fin, x => x.notPlaced).toFixed(1)], ['Отмен в планах отделений, в среднем', avg(fin, x => x.cancelled).toFixed(1)], ['ПМУ, в среднем в день', avg(fin, x => x.pmu).toFixed(1)]].map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('')}
+    </table>${chart}</div>
+    <div class="panel card"><h4>По дням недели (среднее)</h4><table class="st"><tr><th>день</th><th>дней</th><th>операций</th><th>загрузка</th><th>2-я смена</th></tr>${byWd.map(r => `<tr>${r.map((c, i) => `<td class="${i ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('')}</table>
+      <h4 style="margin-top:12px">Виды оплаты за всё время</h4>${tbl(sumObj(fin, 'byPay'), fin.reduce((a, x) => a + x.ops, 0))}
+      <h4 style="margin-top:12px">Отделения за всё время</h4>${tbl(sumObj(fin, 'byDept'), fin.reduce((a, x) => a + x.ops, 0))}</div>
+    <div class="panel card"><h4>Данные</h4><p class="note">Статистика хранится в этом браузере на этом компьютере (без ФИО и диагнозов). Сохраняйте резервную копию раз в месяц: при очистке истории браузера она пропадёт.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="sCsv">⇩ Таблица для Excel (.csv)</button><button class="btn sm" id="sJson">⇩ Резервная копия</button><button class="btn sm" id="sImp">⇪ Восстановить из копии</button><button class="btn sm" id="sClr">Очистить</button></div>
+      <input type="file" id="sFile" accept=".json" hidden>
+      <table class="st" style="margin-top:10px"><tr><th>дата</th><th>план</th><th>опер.</th><th>загр.</th><th>2 см.</th></tr>${all.slice(-15).reverse().map(x => `<tr><td class="mono">${x.date.split('-').reverse().join('.')}</td><td>${x.final ? 'оконч.' : 'предв.'}</td><td class="n">${x.ops}</td><td class="n">${x.util}%</td><td class="n">${x.rooms2}</td></tr>`).join('')}</table></div>
+  </div>`;
+  $('#sCsv').onclick = () => {
+    const cols = ['date', 'final', 'ops', 'util', 'surg', 'busy', 'avail', 'idle', 'roomsUsed', 'roomsIdle', 'rooms2', 'pmu', 'hungry', 'longStay', 'reserve', 'notPlaced', 'cancelled', 'dups', 'conflicts'];
+    const ru = ['дата', 'окончательный', 'операций', 'загрузка_%', 'чистое_время_мин', 'время_с_наркозом_мин', 'доступно_мин', 'простой_мин', 'залов_задействовано', 'залов_без_операций', 'залов_2_смена', 'ПМУ', 'голодными', 'лежат_долго', 'резерв', 'не_вошли', 'отменено', 'дублей', 'ошибок'];
+    const lines = [ru.concat(PAYS.map(p => 'оплата_' + p), DEPTS.map(d => 'отд_' + d)).join(';'), ...all.map(x => cols.map(c => c === 'final' ? (x.final ? 'да' : 'нет') : x[c]).concat(PAYS.map(p => (x.byPay || {})[p] || 0), DEPTS.map(d => (x.byDept || {})[d] || 0)).join(';'))];
+    download(new Blob(['﻿' + lines.join('\r\n')], {type: 'text/csv'}), 'Statistika_operbloka.csv');
+  };
+  $('#sJson').onclick = () => download(new Blob([JSON.stringify(hist(), null, 1)], {type: 'application/json'}), 'Statistika_operbloka_kopiya_' + dstr(new Date()) + '.json');
+  $('#sImp').onclick = () => $('#sFile').click();
+  $('#sFile').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); saveHist(Object.assign(hist(), j)); renderStats(); toast('Статистика восстановлена'); } catch (er) { toast('Не удалось прочитать файл копии'); } };
+  $('#sClr').onclick = () => { if (confirm('Удалить всю накопленную статистику? Сначала сохраните резервную копию.')) { saveHist({}); renderStats(); } };
+}
+
+// =====================================================================
+//  Вкладка «Настройки»
+// =====================================================================
+function renderSettings() {
+  const inp = (k, l, t = 'text', note = '') => `<label><span>${l}${note ? `<br><span class="sub">${note}</span>` : ''}</span><input type="${t}" data-s="${k}" value="${esc(S[k])}"></label>`;
+  $('#tab-settings').innerHTML = `<div class="set">
+    <div class="panel card"><h4>Время</h4>
+      ${inp('start', 'Начало операционного дня')}${inp('s1', 'Конец 1-й смены (операционное время)')}${inp('s2', 'Конец 2-й смены')}${inp('f1', 'Пятница: конец 1-й смены')}${inp('f2', 'Пятница: конец 2-й смены')}
+      ${inp('turn', 'Смена зала между операциями, мин', 'number', 'допущение — уточнить по факту')}
+      ${inp('tol', 'Допуск: на сколько минут можно выйти за 1-ю смену, не открывая 2-ю', 'number')}
+    </div>
+    <div class="panel card"><h4>Наркоз</h4>
+      <label><span>Время на интубацию и экстубацию</span><select data-s="anMode"><option value="plan" ${S.anMode === 'plan' ? 'selected' : ''}>как в плане («+ 1:10»)</option><option value="avg" ${S.anMode === 'avg' ? 'selected' : ''}>по среднему факту</option></select></label>
+      ${inp('anDef', 'Если в плане не указано (взрослые), мин', 'number')}${inp('intub', 'Средний факт: интубация, мин', 'number')}${inp('extub', 'Средний факт: экстубация, мин', 'number')}
+    </div>
+    <div class="panel card"><h4>Приоритеты</h4>
+      ${inp('kidsBands', 'Детская клиника: границы возрастных групп, лет', 'text', 'пусто — строго по возрасту (младше — раньше). Например «1, 3, 7» — внутри группы решает оплата')}
+      ${inp('adultBands', 'Взрослая клиника: границы групп, лет', 'text', 'пусто — строго по возрасту (старше — раньше). Например «75, 65»')}
+      ${inp('longStay', 'Долго лежит: с какого дня госпитализации ставить обязательно', 'number')}
+      ${inp('lead', 'Поступает голодным: запас на приёмное и осмотры, мин', 'number', 'не первым в зале; если один — «подача к 9:30»')}
+      <label><span>Переносить не влезающих в свободные залы автоматически</span><input type="checkbox" data-s="autoMove" ${S.autoMove ? 'checked' : ''} style="width:auto"></label>
+      <p class="note">Порядок: возраст → вид оплаты (ПМУ, затем ВМП и КА, ВМП в ОМС, ОМС) → долго лежит → ГБ/СД → короче раньше → дольше лежит. Инфекции — последними. ПМУ и долго лежащих программа не выкидывает из плана.</p>
+    </div>
+    <div class="panel card"><h4>Залы</h4>
+      ${[1,2,3,4,5,6,7].map(n => `<label><span>Зал ${n}</span><span><select data-room-c="${n}"><option value="В" ${S.rooms[n].c === 'В' ? 'selected' : ''}>взрослая</option><option value="Д" ${S.rooms[n].c === 'Д' ? 'selected' : ''}>детская</option></select> <input type="text" data-room-d="${n}" value="${esc(S.rooms[n].d)}" style="width:110px"></span></label>`).join('')}
+      <p class="note">5-й зал по дням (за кем закреплён):</p>
+      ${[1,2,3,4,5].map(w => `<label><span>${WD_SH[w]}</span><input type="text" data-r5="${w}" value="${esc(S.room5[w] || '')}"></label>`).join('')}
+    </div>
+    <div class="panel card"><h4>Подписи в плане</h4>
+      ${inp('head', 'Заведующий операционным блоком')}${inp('anest', 'Зав. отделением анестезиологии-реанимации', 'text', P && P.anest ? 'пусто — из файлов: ' + esc(P.anest) : '')}${inp('chief', 'Главный врач стационара', 'text', P && P.chief ? 'пусто — из файлов: ' + esc(P.chief) : '')}
+    </div>
+    <div class="panel card"><h4>Сброс</h4><p class="note">Вернуть все настройки по умолчанию.</p><button class="btn sm" id="setReset">Сбросить настройки</button></div>
+  </div>`;
+  $$('[data-s]').forEach(e => e.onchange = () => { const k = e.dataset.s; S[k] = e.type === 'checkbox' ? e.checked : e.type === 'number' ? +e.value : e.value; afterSettings(); });
+  $$('[data-room-c]').forEach(e => e.onchange = () => { S.rooms[e.dataset.roomC].c = e.value; afterSettings(); });
+  $$('[data-room-d]').forEach(e => e.onchange = () => { S.rooms[e.dataset.roomD].d = e.value; afterSettings(); });
+  $$('[data-r5]').forEach(e => e.onchange = () => { S.room5[e.dataset.r5] = e.value; afterSettings(); });
+  $('#setReset').onclick = () => { if (confirm('Сбросить настройки?')) { S = structuredClone(DEF); afterSettings(); renderSettings(); } };
+}
+function afterSettings() { saveS(); if (P) { P.days.forEach(D => { allIds(D).forEach(id => derive(P.ops[id], D.date)); recompute(D); }); } toast('Настройки сохранены'); }
+
+// =====================================================================
+//  Пример с вымышленными пациентами (собирается как настоящие .docx-XML)
+// =====================================================================
+function sampleXml(dept, days) {
+  const run = (t, o = {}) => `<w:r><w:rPr>${o.b ? '<w:b/>' : ''}${o.c ? `<w:color w:val="${o.c}"/>` : ''}${o.h ? `<w:highlight w:val="${o.h}"/>` : ''}</w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r>`;
+  const par = (t, o) => `<w:p>${String(t).split('\n').map(x => run(x, o)).join('<w:r><w:br/></w:r>')}</w:p>`;
+  const cell = (t, o = {}, span) => `<w:tc>${span ? `<w:tcPr><w:gridSpan w:val="${span}"/></w:tcPr>` : ''}${String(t).split('\n').map(x => `<w:p>${run(x, o)}</w:p>`).join('')}</w:tc>`;
+  let body = par('Разделение операционных по отделениям:') + par('!!!- пациентов необходимо указывать с наличием резерва!!!');
+  for (const d of days) {
+    body += par('«Утверждаю»') + par('Главный врач стационара_______________ И.И. Примеров') + par(`План операций на ${d.wd} ${d.date} года`, {b: true});
+    let rows = `<w:tr>${HEAD.map(h => cell(h, {b: true})).join('')}</w:tr>`;
+    for (const r of d.rooms) {
+      rows += `<w:tr>${cell(`${r.n}я операционная – 2 смены (операционное время с 8:30 до 20:00) Ответственные хирурги: ${r.resp}`, {b: true}, 11)}</w:tr>`;
+      for (const o of r.ops) rows += `<w:tr>${o.slice(0, 11).map((x, i) => cell(x, o[11] || {})).join('')}</w:tr>`;
+    }
+    body += `<w:tbl>${rows}</w:tbl>` + par('Заведующий операционным блоком _______________/__Примерова А.А./') + par('Зав. отделением анестезиологии-реанимации_______________ / __Наркозов Б.Б./    ПИТ:') + par(`Зав. отделением ${dept}_______________/__Заведующий В.В./`);
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`;
+}
+function demo() {
+  const MON = {wd: 'ПОНЕДЕЛЬНИК', date: '07.12.2026'}, TUE = {wd: 'ВТОРНИК', date: '08.12.2026'}, WED = {wd: 'СРЕДУ', date: '09.12.2026'};
+  const files = {
+    'ХЛАЧЧЛО_4_ЭТАЖ_пример.docx': ['ХЛАЧЧЛО', [
+      {...MON, rooms: [{n: 6, resp: 'Лебедев/Соколова', ops: [
+        ['6-1', 'Пример Артём\n10001', '7 л', '04.12', 'ВМП в ОМС', '4 эт', 'Врождённая расщелина верхней губы. Рубцовая деформация', 'Хирургическая коррекция рубцовой деформации губы и носа', 'ЭТН 3:00 + 1:10', 'Лебедев А.А.', 'Орлова'],
+        ['6-2', 'Пример Борис\n10002', '6 мес', '06.12', 'ВМП', '4 эт', 'Врождённая расщелина верхней губы', 'Хейлоринопластика', 'ЭТН 2:30 + 1:10', 'Соколова Б.Б.\nординатор', 'Орлова'],
+        ['6-3', 'Пример Вера\n10003', '14 л', '07.12', 'ПМУ', '4 эт', 'Дермоидная киста щёчной области', 'Удаление новообразования', 'ЭТН 1:00 + 1:10', 'Лебедев А.А.', 'Орлова'],
+        ['Р-1', 'Пример Глеб\n10004', '9 л', '05.12', 'ОМС', '4 эт', 'Преаурикулярный свищ слева', 'Иссечение свища', 'ЭТН 1:00 + 1:10', 'Соколова Б.Б.', 'Орлова']]}]},
+      {...TUE, rooms: [{n: 6, resp: 'Лебедев', ops: [
+        ['6-1', 'Пример Дина\n10005', '11 л', '30.11', 'ОМС', '4 эт', 'Дефект альвеолярного отростка', 'Костная пластика альвеолярного отростка', 'ЭТН 3:00 + 1:10', 'Лебедев А.А.', 'Орлова'],
+        ['6-2', 'Пример Егор\n10006', '1 г 2 м', '07.12', 'ВМП', '4 эт', 'Расщелина нёба', 'Уранопластика', 'ЭТН 2:30 + 1:10', 'Соколова Б.Б.', 'Орлова']]}]}]],
+    'ДЧЛХ_5_ЭТАЖ_пример.docx': ['ДЧЛХ', [
+      {...MON, rooms: [{n: 7, resp: 'Морозов/Козлова', ops: [
+        ['7-1', 'Пример Жанна\n20001', '5 мес', '04.12', 'ВМП', 'ДЧЛХ', 'Двусторонняя расщелина верхней губы', 'Хейлоринопластика', 'ЭТН 3:00 + 1:00', 'Морозов В.В.\nординатор', 'Белов'],
+        ['7-2', 'Пример Захар\n20002', '15 л', '05.12', 'ВМП', 'ДЧЛХ', 'Киста нижней челюсти', 'Цистэктомия', 'кЭТН 2:00', 'Козлова Г.Г.', 'Белов', {}],
+        ['7-3', 'Пример Ирина\n20003\nСтрого 1 очередь — у хирурга консультации', '16 л', '06.12', 'ОМС', 'ДЧЛХ', 'Рубцовая деформация', 'Иссечение рубца', 'ЭТН 1:00 + 1:00', 'Козлова Г.Г.', 'Белов'],
+        ['7-4', 'Пример Кирилл\n20004', '34', '02.12', 'ВМП/ОМС', 'РЧЛиПХ', 'Расщелина твёрдого нёба. Дефект альвеолярного отростка', 'Костная пластика альвеолярного отростка', 'кЭТН 2:30', 'Волков\nординатор', ''],
+        ['7-5', 'Пример Лилия\n20005', '10 л', '06.12', 'ОМС', 'ДЧЛХ', 'Короткая уздечка языка', 'Пластика уздечки', 'ЭТН 0:30 + 1:00', 'Морозов В.В.', 'Белов', {c: '0070C0'}]]}]},
+      {...TUE, rooms: [{n: 7, resp: 'Морозов', ops: []}]}]],
+    'ЧЛХ_4ЭТАЖ_пример.docx': ['ЧЛХ', [
+      {...MON, rooms: [{n: 1, resp: 'Зайцев/Никитин', ops: [
+        ['1-1', 'Пример Максим\n30001', '29', '05.12', 'ВМПвОМС', 'ЧЛХ', 'Посттравматическая деформация носа', 'Риносептопластика', 'кЭТН 2:00', 'Павлов Л.Л.\nординатор', 'Тихонов'],
+        ['1-2', 'Пример Нина\n30002\nс 11.00!!!', '72', '06.12', 'ОМС', 'ЧЛХ', 'Сиалоаденит поднижнечелюстной железы. Гипертоническая болезнь II ст.', 'Удаление поднижнечелюстной слюнной железы', 'кЭТН 2:00', 'Никитин Е.Е.', 'Тихонов'],
+        ['1-3', 'Пример Олег\n30003', '45', '07.12', 'ПМУ', 'ЧЛХ', 'Ретенция зубов 3.8, 4.8', 'Удаление ретенированных зубов', 'кЭТН 1:30', 'Зайцев Д.Д.', 'Тихонов', {h: 'green'}],
+        ['1-4', 'Пример Полина\n30004', '38', '01.12', 'ВМП', 'ЧЛХ', 'Анкилоз ВНЧС. Сопут. диагноз: гепатит С', 'Артропластика ВНЧС', 'кЭТН 4:00', 'Никитин Е.Е.\nЗайцев Д.Д.', 'Тихонов']]},
+        {n: 3, resp: 'Фёдоров', ops: [
+        ['3-1', 'Пример Роман\n30005', '23', '06.12', 'К/А', 'ЧЛХ', 'Сочетанная деформация челюстей', 'Ортогнатическая операция', 'кЭТН 6:00', 'Григорьев К.К.\nординатор', 'Тихонов'],
+        ['3-2', 'Пример Софья\n30006', '57', '04.12', 'ВМП', 'ЧЛХ', 'Посттравматический дефект скуло-глазничного комплекса', 'Реконструкция стенок глазницы', 'кЭТН 3:30', 'Фёдоров Ж.Ж.', 'Тихонов'],
+        ['3-3', 'Пример Тимур\n30007', '66', '06.12', 'ОМС', 'ЧЛХ', 'Киста верхнечелюстной пазухи', 'Синусотомия', 'кЭТН 1:30', 'Фёдоров Ж.Ж.', 'Тихонов']]}]},
+      {...TUE, rooms: [{n: 1, resp: 'Зайцев', ops: [
+        ['1-1', 'Пример Ульяна\n30008', '41', '07.12', 'ВМПвОМС', 'ЧЛХ', 'Новообразование околоушной железы', 'Паротидэктомия', 'кЭТН 3:30', 'Зайцев Д.Д.', 'Тихонов']]}]}]],
+    'РЧЛиПХ_5ЭТАЖ_пример.docx': ['РЧЛиПХ', [
+      {...MON, rooms: [{n: 2, resp: 'Волков', ops: [
+        ['2-1', 'Пример Фёдор\n40001', '59', '27.11', 'ВМП', 'РЧЛиПХ', 'Обширный посттравматический дефект нижней челюсти', 'Реконструкция нижней челюсти с микрохирургической пересадкой', 'кЭТН 8:00', 'Волков З.З.\nординатор', 'Сергеев'],
+        ['2-2', 'Пример Харитон\n40002', '50', '06.12', 'ВМПвОМС', 'РЧЛиПХ', 'Рубцовая деформация подбородочной области', 'Устранение рубцовой деформации', 'кЭТН 1:30', 'Волков З.З.', 'Сергеев']]},
+        {n: 4, resp: 'Волков/Ершов', ops: [
+        ['4-1', 'Пример Кирилл\n20004', '34', '02.12', 'ВМП/ОМС', 'РЧЛиПХ', 'Расщелина твёрдого нёба. Дефект альвеолярного отростка', 'Костная пластика альвеолярного отростка', 'кЭТН 2:30', 'Волков\nординатор', ''],
+        ['4-2', 'Пример Цезарь\n40003', '28', '05.12', 'ВМП', 'РЧЛиПХ', 'Сочетанная деформация челюстей', 'Двучелюстная ортогнатическая операция', 'кЭТН 6:30', 'Ершов И.И.', 'Сергеев'],
+        ['Р-1', 'Пример Чеслав\n40004', '36', '04.12', 'ВМП', 'РЧЛиПХ', 'Дефект нёба', 'Уранопластика', 'кЭТН 2:30', 'Ершов И.И.', 'Сергеев']]}]},
+      {...WED, rooms: [{n: 4, resp: 'Ершов', ops: [
+        ['4-1', 'Пример Шамиль\n40005', '44', '07.12', 'ВМП', 'РЧЛиПХ', 'Плеоморфная аденома околоушной железы', 'Субтотальная резекция ОУСЖ', 'кЭТН 3:30', 'Ершов И.И.', 'Сергеев']]}]}]]
+  };
+  const raw = Object.entries(files).map(([fn, [dept, days]]) => parseFile(sampleXml(dept, days), fn));
+  build(raw); P.raw = raw; CUR = 0; UNDO = []; SEL = null;
+  $('#files').innerHTML = P.files.map(f => `<span class="chip ok">${esc(f.dept)} · ${esc(f.fname)}</span>`).join('');
+  render(); toast('Открыт пример: все пациенты вымышленные');
+}
+
+// =====================================================================
+//  Интерфейс
+// =====================================================================
+$$('nav.tabs button').forEach(b => b.onclick = () => {
+  $$('nav.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  ['plan', 'stats', 'settings'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+  if (b.dataset.tab === 'stats') renderStats(); if (b.dataset.tab === 'settings') renderSettings(); if (b.dataset.tab === 'plan') render();
+});
+$('#bLoad').onclick = () => $('#fIn').click();
+$('#bPick').onclick = () => $('#fIn').click();
+$('#fIn').onchange = e => { loadFiles([...e.target.files]); e.target.value = ''; };
+$('#bDemo').onclick = demo;
+$('#bApprove').onclick = () => P && approveDialog();
+$('#bTheme').onclick = () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = S.theme; saveS(); };
+$('#bUndo').onclick = () => { if (!UNDO.length) return toast('Нечего отменять'); restore(UNDO.pop()); render(); toast('Отменено'); };
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.closest('input,textarea,[contenteditable]')) { e.preventDefault(); $('#bUndo').click(); } if (e.key === 'Escape') { $('#drawer').classList.remove('open'); $('#modal').classList.remove('on'); $('#shade').classList.remove('on'); } });
+const dz = $('#drop');
+['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); dz.classList.add('hot'); } }));
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) dz.classList.remove('hot'); });
+document.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); dz.classList.remove('hot'); loadFiles([...e.dataTransfer.files]); } });
+window.addEventListener('beforeunload', e => { if (P) { e.preventDefault(); e.returnValue = ''; } });
+</script>
+</body>
+</html>
