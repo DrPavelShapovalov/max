@@ -1558,7 +1558,7 @@ const GRID = [568, 1276, 567, 851, 850, 709, 3969, 3544, 850, 1701, 1559]; // tw
 const TBL_IND = -318, PG = {w: 16837, h: 11905, top: 357, right: 680, bottom: 301, left: 680};
 const PIT_GRID = [1668, 3923, 1605, 5386];
 const HEAD = ['№', 'Ф.И.О.\n№ и/б', 'Возраст', 'Дата\nгоспит.', 'Вид оплаты', '№\nпалаты/\nотделение', 'Диагноз', 'Название операции', 'ЭТН/\nм/а\nВремя операции', 'Операционная бригада\n(хирург/ассистенты)', 'Анестезиолог'];
-const ROOM_FILL = {'В': 'E5B8B7', 'Д': 'D6E3BC'};
+const ROOM_FILL = {'В': 'D99594', 'Д': 'C2D69B'}; // чуть насыщеннее образца: красный — ВК, зелёный — ДК
 const CLIN_CLR = {'В': 'C00000', 'Д': '00B050'};
 const R_ = (t, o = {}) => Object.assign({t: String(t ?? '')}, o);
 const P_ = (runs, o = {}) => Object.assign({k: 'p', runs: Array.isArray(runs) ? runs : [R_(runs)]}, o);
@@ -1613,8 +1613,8 @@ function docModel(days) {
     B.push(P_(`Главный врач стационара_______________ ${chief}`, {align: 'right'}));
     if (!D.final) B.push(P_([R_('ПРЕДВАРИТЕЛЬНЫЙ ПЛАН', {b: true, color: 'C00000', size: 12})], {align: 'center'}));
     for (const c of ['В', 'Д']) {
-      const rooms = [1,2,3,4,5,6,7].filter(n => roomClin(n) === c).map(n => D.rooms[n]).filter(R => R.ops.length || R.reserve.length);
-      if (!rooms.length) continue;
+      // все операционные клиники — даже пустые (заголовок зала и пустая строка)
+      const rooms = [1,2,3,4,5,6,7].filter(n => roomClin(n) === c).map(n => D.rooms[n]);
       B.push(P_([R_(CLIN[c], {b: true, color: CLIN_CLR[c], size: 24})], {align: 'center'}));
       B.push(P_([R_(`План операций на ${WD_ACC[D.wd]} ${dstr(D.date)} года`, {b: true})], {align: 'center'}));
       const rows = [{type: 'head', h: 1200, cells: HEAD.map((h, i) => h.split('\n').map(x => [R_(x, {b: true, size: [6, 7, 9, 10].includes(i) ? 10 : 8})]))}];
@@ -1622,6 +1622,7 @@ function docModel(days) {
         rows.push({type: 'room', h: 642, fill: ROOM_FILL[c], cells: [roomHeadParas(D, R)]});
         R.ops.forEach((id, i) => rows.push({type: 'op', h: 642, cells: opCells(P.ops[id], `${R.n}-${i + 1}`)}));
         R.reserve.forEach((id, i) => rows.push({type: 'op', h: 642, cells: opCells(P.ops[id], `Р-${i + 1}`)}));
+        if (!R.ops.length && !R.reserve.length) rows.push({type: 'op', h: 642, cells: HEAD.map(() => [])});
       }
       B.push({k: 'table', grid: GRID, ind: TBL_IND, border: true, rows});
       B.push(P_(''));
