@@ -260,7 +260,7 @@ const DEPTS = ['ХЛАЧЧЛО','ДЧЛХ','ЧЛХ','РЧЛиПХ'];
 // ---------- настройки ----------
 const DEF = {
   start:'8:30', s1:'15:00', s2:'20:00', f1:'13:30', f2:'16:30', turn:30, tol:30,
-  anMode:'plan', anDef:70, intub:30, extub:30, lead:60, longStay:5, autoMove:true,
+  anMode:'plan', anDef:70, intub:30, extub:30, lead:60, longStay:5, autoMove:true, surgFull:true,
   kidsBands:'', adultBands:'',
   rooms:{1:{c:'В',d:'ЧЛХ'},2:{c:'В',d:'РЧЛиПХ'},3:{c:'В',d:'ЧЛХ'},4:{c:'В',d:'РЧЛиПХ'},5:{c:'В',d:'общая'},6:{c:'Д',d:'ХЛАЧЧЛО'},7:{c:'Д',d:'ДЧЛХ'}},
   room5:{1:'',2:'',3:'ЧЛХ',4:'РЧЛиПХ',5:'ЧЛХ, РЧЛиПХ'},
@@ -594,7 +594,10 @@ const anOf = o => {
 const durOf = o => (o.main || 0) + anOf(o);
 // время наркоза до разреза (интубация) и после (экстубация): «как в плане» — пополам, «по факту» — в пропорции настроек
 const anPre = o => { const a = anOf(o); return S.anMode === 'avg' ? a * S.intub / ((S.intub + S.extub) || 1) : a / 2; };
-const surgS = o => o.start + anPre(o), surgE = o => o.end - (anOf(o) - anPre(o));
+// приказ № 290 п. 5.5: штатный хирург присутствует на всех этапах (наркоз, операция, выведение) — по умолчанию занят всё время;
+// настройка «только на операцию» считает его свободным во время интубации/экстубации
+const preCut = o => S.surgFull ? 0 : anPre(o), postCut = o => S.surgFull ? 0 : anOf(o) - anPre(o);
+const surgS = o => o.start + preCut(o), surgE = o => o.end - postCut(o);
 const surgOverlap = (o, x) => o.start != null && x.start != null && surgS(o) < surgE(x) && surgS(x) < surgE(o);
 const roomClin = n => (S.rooms[n] || {}).c || 'В';
 const roomDept = n => (S.rooms[n] || {}).d || '';
@@ -679,7 +682,7 @@ function dayBounds(D, shift) {
   const fri = D.wd === 5;
   return {start: toMin(S.start), end: toMin(shift === 1 ? (fri ? S.f1 : S.s1) : (fri ? S.f2 : S.s2)), e1: toMin(fri ? S.f1 : S.s1), e2: toMin(fri ? S.f2 : S.s2)};
 }
-const nbOf = (o, start) => Math.max(o.wish.nb ? o.wish.nb - anPre(o) : 0, o.hungry ? start + S.lead : 0, o.delay || 0, start);
+const nbOf = (o, start) => Math.max(o.wish.nb ? o.wish.nb - preCut(o) : 0, o.hungry ? start + S.lead : 0, o.delay || 0, start);
 const ageClin = o => o.age == null ? null : o.age < 18 ? 'Д' : 'В';
 const roomAllowed = (o, n) => n === o.srcRoom || (o.wish && o.wish.room === n) || !ageClin(o) || roomClin(n) === ageClin(o);
 
@@ -694,7 +697,7 @@ function bestSequence(D, R, ops, start, e1, e2) {
     for (let i = 0; i < n; i++) {
       const o = ord[i], s = Math.max(t, nbOf(o, start)); idle += i ? s - t : 0;
       const e = s + durOf(o); last = e; t = e + S.turn;
-      if (o.wish.fb && e - (anOf(o) - anPre(o)) > o.wish.fb) c += 1000;
+      if (o.wish.fb && e - postCut(o) > o.wish.fb) c += 1000;
       if (e > e2) c += 800;
       if (o.hungry && i === 0) c += 300;
       if (ord.slice(i + 1).some(x => lastRank(x) < lastRank(o))) c += 3000; // инфекция и гнойные — только в конце
@@ -905,7 +908,7 @@ function optimize(D) {
 function personBusy(D, o, s, e, exceptRoom) {
   for (const R of Object.values(D.rooms)) {
     if (R.n === exceptRoom) continue;
-    for (const id of R.ops) { const x = P.ops[id]; if (x === o || x.start == null) continue; if (sameLead(o, x) && x.start < e && s < x.end && (s + anPre(o)) < surgE(x) && surgS(x) < (e - (anOf(o) - anPre(o)))) return x; }
+    for (const id of R.ops) { const x = P.ops[id]; if (x === o || x.start == null) continue; if (sameLead(o, x) && x.start < e && s < x.end && (s + preCut(o)) < surgE(x) && surgS(x) < (e - postCut(o))) return x; }
   }
   return null;
 }
@@ -922,7 +925,7 @@ function placeElsewhere(D, o, fromRoom, dry) {
     const {start, e2} = dayBounds(D, 2);
     const last = R.ops.length ? Math.max(...R.ops.map(id => P.ops[id].end)) + S.turn : start;
     let s = Math.max(last, nbOf(o, start)), e = s + durOf(o);
-    for (let g = 0; g < 10; g++) { const pb0 = personBusy(D, o, s, e, R.n); if (!pb0) break; s = Math.max(s, surgE(pb0) - anPre(o)); e = s + durOf(o); }
+    for (let g = 0; g < 10; g++) { const pb0 = personBusy(D, o, s, e, R.n); if (!pb0) break; s = Math.max(s, surgE(pb0) - preCut(o)); e = s + durOf(o); }
     const s0 = Math.max(last, nbOf(o, start)); o.delay = s > s0 ? s : 0;
     if (e > (R.shift === 'auto' ? e2 : dayBounds(D, +R.shift).end)) { o.delay = 0; continue; }
     const pb = personBusy(D, o, s, e, R.n); if (pb) { why = `в свободное время хирург ${o.lead} оперирует (первым хирургом) в зале ${pb.room}`; continue; }
@@ -954,7 +957,7 @@ function resolveByTime(D) {
       o.start < x.start ? [o, x, R2] : x.start < o.start ? [x, o, R] : (cmpKey(prioKey(o, roomClin(R.n)), prioKey(x, roomClin(R2.n))) <= 0 ? [o, x, R2] : [x, o, R]);
     const before = conflictsCount(D);
     const tryDelay = (op, other, room) => {
-      const until = surgE(other); const old = [op.delay, op.delayBy]; op.delay = until - anPre(op); op.delayBy = {who, room: other.room, until};
+      const until = surgE(other); const old = [op.delay, op.delayBy]; op.delay = until - preCut(op); op.delayBy = {who, room: other.room, until};
       timeRoom(D, room);
       if (room.ops.some(z => P.ops[z].over) || conflictsCount(D) >= before) { op.delay = old[0]; op.delayBy = old[1]; timeRoom(D, room); return false; }
       return true;
@@ -1767,6 +1770,7 @@ function renderSettings() {
       ${inp('adultBands', 'Взрослая клиника: границы групп, лет', 'text', 'пусто — строго по возрасту (старше — раньше). Например «75, 65»')}
       ${inp('longStay', 'Долго лежит: с какого дня госпитализации ставить обязательно', 'number')}
       ${inp('lead', 'Поступает голодным: запас на приёмное и осмотры, мин', 'number', 'не первым в зале; если один — «подача к 9:30»')}
+      <label><span>Хирург занят на всех этапах (наркоз, операция, выведение) — приказ № 290, п. 5.5<br><span class="sub">выключить — считать занятым только на операцию</span></span><input type="checkbox" data-s="surgFull" ${S.surgFull ? 'checked' : ''} style="width:auto"></label>
       <label><span>Переносить не влезающих в свободные залы автоматически</span><input type="checkbox" data-s="autoMove" ${S.autoMove ? 'checked' : ''} style="width:auto"></label>
       <p class="note">Гнойные (остеомиелит, абсцесс, флегмона, вскрытие и дренирование…) — самыми последними, после инфекций. Порядок: возраст → вид оплаты (ПМУ, затем ВМП и КА, ВМП в ОМС, ОМС) → долго лежит → ГБ/СД → короче раньше → дольше лежит. Инфекции — последними. ПМУ и долго лежащих программа не выкидывает из плана.</p>
     </div>
