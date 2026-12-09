@@ -315,7 +315,7 @@ const isRed = c => { const x = hex(c); return !!x && x[0] >= 170 && x[1] < 90 &&
 const pText = p => [...p.getElementsByTagNameNS('*', 't')].map(t => t.textContent).join('');
 
 function cellInfo(tc) {
-  const lines = [], paras = []; let chars = 0, blue = 0, red = 0; const hl = new Set();
+  const lines = [], paras = []; let chars = 0, blue = 0, red = 0, maxSz = 0; const hl = new Set(), szs = [];
   for (const p of tc.getElementsByTagNameNS('*', 'p')) {
     let s = ''; const runs = [];
     for (const r of p.getElementsByTagNameNS('*', 'r')) {
@@ -324,8 +324,10 @@ function cellInfo(tc) {
       if (!t) continue;
       const rPr = kid(r, 'rPr'), col = wval(kid(rPr, 'color')), h = wval(kid(rPr, 'highlight'));
       const n = t.replace(/\s/g, '').length; chars += n;
-      if (isBlue(col)) blue += n; if (isRed(col)) red += n;
+      // синий/голубой шрифт или такое же выделение — «отменён»; красный шрифт — «новый» (вся строка) или «долго лежит» (дата госпитализации)
+      if (isBlue(col) || /^(blue|cyan|darkBlue|darkCyan)$/.test(h)) blue += n; if (isRed(col)) red += n;
       if (h && h !== 'none') hl.add(h);
+      const sz = +wval(kid(rPr, 'sz')) || 0; if (sz) { maxSz = Math.max(maxSz, sz); szs.push(sz); }
       const on = el => !!el && !/^(0|false)$/.test(wval(el));
       const b = on(kid(rPr, 'b')), it = on(kid(rPr, 'i'));
       const last = runs[runs.length - 1];
@@ -334,7 +336,7 @@ function cellInfo(tc) {
     }
     s = s.replace(/\s+/g, ' ').trim(); if (s) { lines.push(s); paras.push(runs.map(r => ({...r, t: r.t.replace(/\s+/g, ' ')}))); }
   }
-  return {lines, paras, text: lines.join('\n'), chars, blue, red, hl};
+  return {lines, paras, text: lines.join('\n'), chars, blue, red, hl, maxSz, szs};
 }
 
 function deptFrom(s) {
@@ -397,6 +399,15 @@ function parseFile(xml, fname) {
   return F;
 }
 
+// дата госпитализации красным или крупнее остального текста строки — отделение отметило «долго лежит»
+function hospMarked(c, all, red) {
+  const h = c[3]; if (!h || !h.chars) return false;
+  if (all > 0 && red / all >= 0.6) return false; // вся строка красная — это «новый», а не «долго лежит»
+  if (h.red / h.chars >= 0.5) return true;
+  const other = c.filter((x, i) => i !== 3).flatMap(x => x.szs).sort((a, b) => a - b);
+  const typical = other.length ? other[Math.floor(other.length / 2)] : 0;
+  return !!(typical && h.maxSz >= typical + 4); // крупнее хотя бы на 2 пт
+}
 function rawOp(c, seq) {
   const g = i => (c[i] ? c[i].text : '');
   const all = c.reduce((a, x) => a + x.chars, 0), blue = c.reduce((a, x) => a + x.blue, 0), red = c.reduce((a, x) => a + x.red, 0);
@@ -410,7 +421,8 @@ function rawOp(c, seq) {
     ageTxt: g(2).replace(/\n/g, ' ').trim(), hosp: g(3).replace(/\n/g, ' ').trim(), payRaw: g(4).replace(/\n/g, ' ').replace(/[/\s]+$/, '').trim(),
     ward: g(5).replace(/\n/g, ' ').trim(), dx: g(6), opname: g(7), timeTxt: g(8).replace(/\n/g, ' ').replace(/\s+/g, ' ').trim(),
     team: g(9), anest: an, anWish, dxRich: c[6] ? c[6].paras : null, timeLines: c[8] ? c[8].lines : null, opRich: c[7] ? c[7].paras : null,
-    cancelled: all > 0 && blue / all >= 0.6, late: red > 0, hl: [...new Set(c.flatMap(x => [...x.hl]))]
+    cancelled: all > 0 && blue / all >= 0.6, late: all > 0 && red / all >= 0.6, hl: [...new Set(c.flatMap(x => [...x.hl]))],
+    markedLong: hospMarked(c, all, red)
   };
 }
 
@@ -567,7 +579,7 @@ function derive(o, date) {
   o.infection = o.infForce ?? INF_RE.test([o.dx, o.name, ...(o.fioRest || []), o.noExtra].join(' '));
   o.dirty = o.dirtyForce ?? DIRTY_RE.test([o.dx, o.opname].join(' '));
   o.somatic = SOM_RE.test(o.dx || '');
-  o.longStay = o.stay != null && o.stay >= S.longStay;
+  o.longStay = (o.stay != null && o.stay >= S.longStay) || !!o.markedLong;
   o.hospFuture = o.hospDate && o.hospDate > date;
   o.team = o.team || '';
   o.people = peopleOf(o);
@@ -824,7 +836,7 @@ function opValue(o) {
   let v = 100; const a = o.age;
   if (a != null) { if (a < 1) v += 60; else if (a < 3) v += 40; else if (a < 7) v += 20; else if (a >= 75) v += 20; else if (a >= 65) v += 10; }
   if (o.pay === 'ПМУ') v += 80;
-  if (o.longStay) v += Math.min(50, 5 * o.stay);
+  if (o.longStay) v += Math.min(50, 5 * Math.max(o.stay || 0, S.longStay));
   return v + Math.min(durOf(o), 600) * 0.15;
 }
 function evalDay(D) {
@@ -1026,7 +1038,8 @@ function checks(D) {
     if (inPlan && o.delayBy && o.start >= o.delay - 1) add('s', `Начало сдвинуто к ${hm(o.start)} (разрез ≈${hm(surgS(o))}): хирург ${o.delayBy.who} до ${hm(o.delayBy.until)} оперирует в зале ${o.delayBy.room} — ${nm(o)}.`, id);
     if (o.hungry && inPlan) add('i', `Поступит голодным, подача к ${hm(o.start)}: ${nm(o)}.`, id);
     if (inPlan && o.nbWait && !(o.delayBy && o.start >= o.delay - 1)) add('i', `Зал ${o.room} ждёт пациента до ${hm(o.start)} (${o.hungry ? 'поступает голодным' : 'пожелание «' + o.wish.text + '»'}): ${nm(o)}.`, id);
-    if (o.longStay && !o.reserve) add('i', `Лежит ${o.stay} дн. — поставлен с приоритетом: ${nm(o)}.`, id);
+    if (o.longStay && !o.reserve) add('i', `${o.markedLong && !(o.stay >= S.longStay) ? 'Отделение отметило «долго лежит» (дата госпитализации красным/крупно)' : 'Лежит ' + o.stay + ' дн.'} — поставлен с приоритетом: ${nm(o)}.`, id);
+    if (o.late) add('i', `Новый пациент (строка красным — внесён недавно): ${nm(o)}.`, id);
     if (o.otherDays && o.otherDays.length) add('i', `Также стоит в плане на ${o.otherDays.join(', ')}: ${nm(o)}.`, id);
     if (o.infection && inPlan) add('i', `Инфекция — последним в зале: ${nm(o)}.`, id);
     if (o.dirty && inPlan) add('i', `Гнойная операция — самой последней в зале: ${nm(o)}.`, id);
@@ -1252,7 +1265,7 @@ function opRow(o, i, R, lst) {
   const flags = [
     o.hungry ? '<span class="fl hg">голодным</span>' : '', o.longStay ? `<span class="fl ls">лежит ${o.stay} дн.</span>` : '',
     o.infection ? '<span class="fl inf">инфекция</span>' : '', o.dirty ? '<span class="fl inf">гнойная</span>' : '', o.somatic ? '<span class="fl som">ГБ/СД</span>' : '',
-    o.autoTo && o.autoTo === R.n ? `<span class="fl mv">из зала ${o.autoFrom}</span>` : '', o.late ? '<span class="fl red">добавлен позже</span>' : '',
+    o.autoTo && o.autoTo === R.n ? `<span class="fl mv">из зала ${o.autoFrom}</span>` : '', o.late ? '<span class="fl red">новый (строка красным)</span>' : '', o.markedLong ? '<span class="fl ls">дата красным — долго лежит</span>' : '',
     o.over ? '<span class="fl inf">не помещается</span>' : ''].join('');
   const num = lst === 'reserve' ? 'Р-' + (i + 1) : R ? R.n + '-' + (i + 1) : '—';
   const wish = o.wish.text ? `<div class="wish">${esc(o.wish.text)}</div>` : '';
@@ -1796,7 +1809,7 @@ function afterSettings() { saveS(); if (P) { P.days.forEach(D => { allIds(D).for
 //  Пример с вымышленными пациентами (собирается как настоящие .docx-XML)
 // =====================================================================
 function sampleXml(dept, days) {
-  const run = (t, o = {}) => `<w:r><w:rPr>${o.b ? '<w:b/>' : ''}${o.c ? `<w:color w:val="${o.c}"/>` : ''}${o.h ? `<w:highlight w:val="${o.h}"/>` : ''}</w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r>`;
+  const run = (t, o = {}) => `<w:r><w:rPr>${o.b ? '<w:b/>' : ''}${o.sz ? `<w:sz w:val="${o.sz}"/>` : ''}${o.c ? `<w:color w:val="${o.c}"/>` : ''}${o.h ? `<w:highlight w:val="${o.h}"/>` : ''}</w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r>`;
   const par = (t, o) => `<w:p>${String(t).split('\n').map(x => run(x, o)).join('<w:r><w:br/></w:r>')}</w:p>`;
   const cell = (t, o = {}, span) => `<w:tc>${span ? `<w:tcPr><w:gridSpan w:val="${span}"/></w:tcPr>` : ''}${String(t).split('\n').map(x => `<w:p>${run(x, o)}</w:p>`).join('')}</w:tc>`;
   let body = par('Разделение операционных по отделениям:') + par('!!!- пациентов необходимо указывать с наличием резерва!!!');
@@ -1805,7 +1818,7 @@ function sampleXml(dept, days) {
     let rows = `<w:tr>${HEAD.map(h => cell(h, {b: true})).join('')}</w:tr>`;
     for (const r of d.rooms) {
       rows += `<w:tr>${cell(`${r.n}я операционная – 2 смены (операционное время с 8:30 до 20:00) Ответственные хирурги: ${r.resp}`, {b: true}, 11)}</w:tr>`;
-      for (const o of r.ops) rows += `<w:tr>${o.slice(0, 11).map((x, i) => cell(x, o[11] || {})).join('')}</w:tr>`;
+      for (const o of r.ops) rows += `<w:tr>${o.slice(0, 11).map((x, i) => cell(x, Object.assign({}, o[11] || {}, (o[12] || {})[i] || {}))).join('')}</w:tr>`;
     }
     body += `<w:tbl>${rows}</w:tbl>` + par('Заведующий операционным блоком _______________/__Примерова А.А./') + par('Зав. отделением анестезиологии-реанимации_______________ / __Наркозов Б.Б./    ПИТ:') + par(`Зав. отделением ${dept}_______________/__Заведующий В.В./`);
   }
@@ -1821,12 +1834,12 @@ function demo() {
         ['6-3', 'Пример Вера\n10003', '14 л', '07.12', 'ПМУ', '4 эт', 'Дермоидная киста щёчной области', 'Удаление новообразования', 'ЭТН 1:00 + 1:10', 'Лебедев А.А.', 'Орлова'],
         ['Р-1', 'Пример Глеб\n10004', '9 л', '05.12', 'ОМС', '4 эт', 'Преаурикулярный свищ слева', 'Иссечение свища', 'ЭТН 1:00 + 1:10', 'Соколова Б.Б.', 'Орлова']]}]},
       {...TUE, rooms: [{n: 6, resp: 'Лебедев', ops: [
-        ['6-1', 'Пример Дина\n10005', '11 л', '30.11', 'ОМС', '4 эт', 'Дефект альвеолярного отростка', 'Костная пластика альвеолярного отростка', 'ЭТН 3:00 + 1:10', 'Лебедев А.А.', 'Орлова'],
+        ['6-1', 'Пример Дина\n10005', '11 л', '30.11', 'ОМС', '4 эт', 'Дефект альвеолярного отростка', 'Костная пластика альвеолярного отростка', 'ЭТН 3:00 + 1:10', 'Лебедев А.А.', 'Орлова', {sz: 20}, {3: {sz: 28}}],
         ['6-2', 'Пример Егор\n10006', '1 г 2 м', '07.12', 'ВМП', '4 эт', 'Расщелина нёба', 'Уранопластика', 'ЭТН 2:30 + 1:10', 'Соколова Б.Б.', 'Орлова']]}]}]],
     'ДЧЛХ_5_ЭТАЖ_пример.docx': ['ДЧЛХ', [
       {...MON, rooms: [{n: 7, resp: 'Морозов/Козлова', ops: [
         ['7-1', 'Пример Жанна\n20001', '5 мес', '04.12', 'ВМП', 'ДЧЛХ', 'Двусторонняя расщелина верхней губы', 'Хейлоринопластика', 'ЭТН 3:00 + 1:00', 'Морозов В.В.\nординатор', 'Белов'],
-        ['7-2', 'Пример Захар\n20002', '15 л', '05.12', 'ВМП', 'ДЧЛХ', 'Киста нижней челюсти', 'Цистэктомия', 'кЭТН 2:00', 'Козлова Г.Г.', 'Белов', {}],
+        ['7-2', 'Пример Захар\n20002', '15 л', '05.12', 'ВМП', 'ДЧЛХ', 'Киста нижней челюсти', 'Цистэктомия', 'кЭТН 2:00', 'Козлова Г.Г.', 'Белов', {c: 'FF0000'}],
         ['7-3', 'Пример Ирина\n20003\nСтрого 1 очередь — у хирурга консультации', '16 л', '06.12', 'ОМС', 'ДЧЛХ', 'Рубцовая деформация', 'Иссечение рубца', 'ЭТН 1:00 + 1:00', 'Козлова Г.Г.', 'Белов'],
         ['7-4', 'Пример Кирилл\n20004', '34', '02.12', 'ВМП/ОМС', 'РЧЛиПХ', 'Расщелина твёрдого нёба. Дефект альвеолярного отростка', 'Костная пластика альвеолярного отростка', 'кЭТН 2:30', 'Волков\nординатор', ''],
         ['7-5', 'Пример Лилия\n20005', '10 л', '06.12', 'ОМС', 'ДЧЛХ', 'Короткая уздечка языка', 'Пластика уздечки', 'ЭТН 0:30 + 1:00', 'Морозов В.В.', 'Белов', {c: '0070C0'}],
@@ -1841,7 +1854,7 @@ function demo() {
         {n: 3, resp: 'Фёдоров', ops: [
         ['3-1', 'Пример Роман\n30005', '23', '06.12', 'К/А', 'ЧЛХ', 'Сочетанная деформация челюстей', 'Ортогнатическая операция', 'кЭТН 6:00', 'Григорьев К.К.\nординатор', 'Тихонов'],
         ['3-2', 'Пример Софья\n30006', '57', '04.12', 'ВМП', 'ЧЛХ', 'Посттравматический дефект скуло-глазничного комплекса', 'Реконструкция стенок глазницы', 'кЭТН 3:30', 'Фёдоров Ж.Ж.', 'Тихонов'],
-        ['3-3', 'Пример Тимур\n30007', '66', '06.12', 'ОМС', 'ЧЛХ', 'Киста верхнечелюстной пазухи', 'Синусотомия', 'кЭТН 1:30', 'Фёдоров Ж.Ж.', 'Тихонов']]}]},
+        ['3-3', 'Пример Тимур\n30007', '66', '06.12', 'ОМС', 'ЧЛХ', 'Киста верхнечелюстной пазухи', 'Синусотомия', 'кЭТН 1:30', 'Фёдоров Ж.Ж.', 'Тихонов', {}, {3: {c: 'FF0000'}}]]}]},
       {...TUE, rooms: [{n: 1, resp: 'Зайцев', ops: [
         ['1-1', 'Пример Ульяна\n30008', '41', '07.12', 'ВМПвОМС', 'ЧЛХ', 'Новообразование околоушной железы', 'Паротидэктомия', 'кЭТН 3:30', 'Зайцев Д.Д.', 'Тихонов']]}]}]],
     'РЧЛиПХ_5ЭТАЖ_пример.docx': ['РЧЛиПХ', [
