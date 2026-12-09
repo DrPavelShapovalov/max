@@ -102,6 +102,8 @@ table.ops tr.op.sel td{background:color-mix(in srgb,var(--cy) 10%,transparent)}
 table.ops tr.over td{background:color-mix(in srgb,var(--rd) 9%,transparent)}
 table.ops tr.res td{opacity:.8}
 table.ops tr.drag-over td{border-top:2px solid var(--cy)}
+@keyframes wishBlink{0%,100%{background:transparent}50%{background:color-mix(in srgb,var(--am) 38%,transparent)}}
+table.ops tr.blink td{animation:wishBlink .6s ease-in-out 5}
 td.no{font-family:var(--mono);white-space:nowrap;color:var(--tx2);cursor:grab}
 td.tm{font-family:var(--mono);white-space:nowrap}
 td.tm small{display:block;color:var(--tx3)}
@@ -408,6 +410,11 @@ function hospMarked(c, all, red) {
   const typical = other.length ? other[Math.floor(other.length / 2)] : 0;
   return !!(typical && h.maxSz >= typical + 4); // крупнее хотя бы на 2 пт
 }
+function pullComments(c) {
+  const dx = splitComments(c[6] ? c[6].paras : []), op = splitComments(c[7] ? c[7].paras : []);
+  const txt = ps => ps.map(runs => runs.map(r => r.t).join('').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+  return {dx: txt(dx.keep), dxRich: dx.keep, opname: txt(op.keep), opRich: op.keep, cellComments: [...dx.comments, ...op.comments]};
+}
 function rawOp(c, seq) {
   const g = i => (c[i] ? c[i].text : '');
   const all = c.reduce((a, x) => a + x.chars, 0), blue = c.reduce((a, x) => a + x.blue, 0), red = c.reduce((a, x) => a + x.red, 0);
@@ -420,9 +427,10 @@ function rawOp(c, seq) {
     name: fio[0] || '', fioRest: fio.slice(1),
     ageTxt: g(2).replace(/\n/g, ' ').trim(), hosp: g(3).replace(/\n/g, ' ').trim(), payRaw: g(4).replace(/\n/g, ' ').replace(/[/\s]+$/, '').trim(),
     ward: g(5).replace(/\n/g, ' ').trim(), dx: g(6), opname: g(7), timeTxt: g(8).replace(/\n/g, ' ').replace(/\s+/g, ' ').trim(),
-    team: g(9), anest: an, anWish, dxRich: c[6] ? c[6].paras : null, timeLines: c[8] ? c[8].lines : null, opRich: c[7] ? c[7].paras : null,
+    team: g(9), anest: an, anWish, timeLines: c[8] ? c[8].lines : null,
     cancelled: all > 0 && blue / all >= 0.6, late: all > 0 && red / all >= 0.6, hl: [...new Set(c.flatMap(x => [...x.hl]))],
-    markedLong: hospMarked(c, all, red)
+    markedLong: hospMarked(c, all, red),
+    ...pullComments(c) // диагноз и операция — без комментариев хирургов; комментарии отдельно
   };
 }
 
@@ -468,18 +476,50 @@ const SOM_WORDS = /гипертоническ\S*\s+болезн|артериал
 const SOM_RE = {test: s => SOM_WORDS.test(s) || SOM_ABBR.test(s)};
 
 // пожелания: очередь, «с 11:00», «консультации до 10:30» (= не раньше), «консультации с 16:00» / «до 17:00» (= закончить до)
+// комментарий хирурга (где бы его ни написали: № , ФИО, диагноз, операция, анестезиолог)
+const COMMENT_RE = /очеред|консул|консы|не\s+мож|может\s+только|только\s+(?:в|на|с|после|до|перв)|просьб|прошу|просит|строго|не\s+ставить|не\s+раньше|не\s+позже|(?:^|\s)(?:с|до|после)\s*\d{1,2}(?:\s*[:.]\s*\d{2})?\s*(?:ч|час\S*)?(?:\s|$|[!.,;)])|хирург\S*\s+(?:занят|на\s+операц|в\s+другой|находит)|находит\S*\s+до|по\s+возможности|операционн\S*\s*$|день\s+в\s+день|в\s+день\s+поступ/i;
+const isCommentLine = l => COMMENT_RE.test(l) && !/^\s*[\d\s/№-]+\s*$/.test(l);
+// из ячейки диагноза/операции вынимаем фразы-комментарии; жирный/курсив остальных абзацев сохраняем
+function splitComments(paras) {
+  const keep = [], comments = [];
+  for (const runs of paras || []) {
+    const text = runs.map(r => r.t).join('').replace(/\s+/g, ' ').trim();
+    if (!COMMENT_RE.test(text)) { keep.push(runs); continue; }
+    const sents = text.split(/(?<=[.!?;])\s+/);
+    const com = sents.filter(x => COMMENT_RE.test(x) && !/состояни\S*\s+после|после\s+(?:операц|удален|травм|лечен|ряда)/i.test(x));
+    if (!com.length) { keep.push(runs); continue; }
+    comments.push(...com.map(x => x.trim()));
+    const rest = sents.filter(x => !com.includes(x)).join(' ').trim();
+    if (rest) keep.push(rest === text ? runs : [{t: rest, b: runs[0] && runs[0].b, i: runs[0] && runs[0].i}]);
+  }
+  return {keep, comments};
+}
 function parseWish(txt) {
-  const w = {pos: null, last: false, nb: null, fb: null, room: null, hungry: false, text: txt};
+  const w = {pos: null, avoidPos: null, last: false, nb: null, fb: null, room: null, hungry: false, text: txt};
   if (!txt) return w;
   const t = txt.replace(/\s+/g, ' ');
   let m;
-  if ((m = t.match(/(?:в\s*)?(\d)\s*-?\s*(?:ю|ую|я)?\s*очеред/i)) || (m = t.match(/очеред\w*\s*№?\s*(\d)/i))) w.pos = +m[1];
-  else if (/перв(ой|ым|ую)\b/i.test(t) && /очеред|перв(ым|ой)/i.test(t)) w.pos = 1;
+  const cons0 = /консул|консы|консульт|прием|приём|занят|операц\S*\s+в\s+друг/i;
+  for (const sent of t.split(/(?<=[.!?;])\s+|;\s*/)) {
+    let p = null;
+    if ((m = sent.match(/(\d)\s*-?\s*(?:ю|ую|я|й|ой)?\s*очеред/i)) || (m = sent.match(/очеред\S*\s*№?\s*(\d)/i))) p = +m[1];
+    else if (/перв(?:ой|ым|ую|ая)\s+очеред|очеред\S*\s+перв|перв(?:ым|ой)\b/i.test(sent)) p = 1;
+    else if (/втор(?:ой|ым|ую|ая)\s+очеред/i.test(sent)) p = 2;
+    else if (/трет(?:ьей|ьим|ью|ья)\s+очеред/i.test(sent)) p = 3;
+    if (!p) continue;
+    // «не может в 1 очередь», «в первую очередь он консультирует» → НЕ ставить в эту очередь; «2 очередь — консультации до 10:30» → просит 2-ю
+    if (/не\s+(?:мож\S*|ставить|став\S*)?\s*(?:в|на)?\s*\S*\s*очеред|не\s+(?:в\s+)?перв/i.test(sent) || /очеред\S*\s+(?:\S+\s+){0,2}(?:консульт|консул|на\s+прием|на\s+приём|занят|оперир\S*\s+в\s+друг)/i.test(sent)) w.avoidPos = p;
+    else w.pos = p;
+  }
   if (/последн/i.test(t)) w.last = true;
   const cons = /консул|консы|консульт|прием|приём|занят/i;
-  for (const mt of t.matchAll(/(с|до|после)\s*(\d{1,2})\s*[:.]\s*(\d{2})/gi)) {
-    if (+mt[2] < 6 || +mt[2] > 22 || +mt[3] > 59) continue;
-    const v = +mt[2] * 60 + +mt[3], before = t.slice(Math.max(0, mt.index - 26), mt.index), word = mt[1].toLowerCase();
+  for (const mt of t.matchAll(/(с|до|после|не\s+позже|не\s+раньше)\s*(\d{1,2})(?:\s*[:.]\s*(\d{2}))?(?!\s*[:.]?\s*\d)(?!\s*(?:\.|\/)\d)/gi)) {
+    const mm = mt[3] == null ? 0 : +mt[3];
+    if (+mt[2] < 6 || +mt[2] > 22 || mm > 59) continue;
+    const v = +mt[2] * 60 + mm, before = t.slice(Math.max(0, mt.index - 26), mt.index);
+    let word = mt[1].toLowerCase().replace(/\s+/g, ' ');
+    if (word === 'не позже') word = 'до'; if (word === 'не раньше') word = 'с';
+    if (/не\s+(?:ставить|мож\S*)?\s*$/i.test(before) && word === 'после') word = 'до'; // «не ставить после 17» = закончить до 17
     const isCons = cons.test(before) && !/с утра/i.test(before);
     if (isCons) { if (word === 'с') w.fb = Math.min(w.fb ?? 1e9, v); else w.nb = Math.max(w.nb ?? 0, v); }
     else if (word === 'до') w.fb = Math.min(w.fb ?? 1e9, v);
@@ -573,7 +613,8 @@ function derive(o, date) {
   const t = parseTime(o.timeTxt); o.main = t.main; o.anPlan = t.an; o.etn = t.etn; o.unclear = t.unclear;
   o.hospDate = parseHosp(o.hosp, date);
   o.stay = o.hospDate ? Math.round((date - o.hospDate) / 864e5) : null;
-  const wishTxt = [o.noExtra, ...(o.fioRest || []).filter(l => !/^\s*[\d\s/№-]+\s*$/.test(l) && !/^[ABОАВ0]{1,2}\s*\(|Rh|резус|групп/i.test(l)), o.anWish, o.wishExtra].filter(Boolean).join('; ');
+  o.wishList = [o.noExtra, ...(o.fioRest || []).filter(isCommentLine), o.anWish, ...(o.cellComments || []), o.wishExtra].map(x => String(x || '').trim()).filter(Boolean);
+  const wishTxt = o.wishList.join('; ');
   o.wish = parseWish(wishTxt);
   o.hungry = o.hungryForce ?? ((o.hospDate && dkey(o.hospDate) === dkey(date)) || o.wish.hungry);
   o.infection = o.infForce ?? INF_RE.test([o.dx, o.name, ...(o.fioRest || []), o.noExtra].join(' '));
@@ -715,6 +756,7 @@ function bestSequence(D, R, ops, start, e1, e2) {
       if (ord.slice(i + 1).some(x => lastRank(x) < lastRank(o))) c += 3000; // инфекция и гнойные — только в конце
       if (o.wish.pos && !o.wishConflict) c += 60 * Math.abs(i + 1 - Math.min(o.wish.pos, n));
       if (o.wish.last && i !== n - 1) c += 60;
+      if (o.wish.avoidPos && i + 1 === o.wish.avoidPos) c += 200;
       for (let j = i + 1; j < n; j++) { if (rank.get(ord[j]) < rank.get(o)) c += 20; if (isGuest(o) && !isGuest(ord[j])) c += 100; } // гость — после хозяев стола
     }
     if (last > e1 + tolOf(D)) c += 40;
@@ -795,6 +837,14 @@ function planDay(D) {
   for (const o of cands) placeElsewhere(D, o, o.autoFrom);
   optimize(D);
   settleNP(D);
+  // просьбу хирурга можно выполнить, переставив в другой зал СВОЕГО отделения — делаем сразу (чужие залы — только предложение)
+  for (const R of Object.values(D.rooms)) for (const id of [...R.ops]) {
+    const o = P.ops[id]; if (!(o.wishList || []).length || o.wishConflict) continue;
+    if (wishReport(D, o).every(x => x.ok)) continue;
+    const own = wishRooms(D, o).filter(n => roomDept(n) === o.srcDept);
+    if (!own.length) continue;
+    detach(D, id); D.rooms[own[0]].ops.push(id); o.autoFrom = R.n; o.autoTo = own[0]; o.wishMoved = true; recompute(D);
+  }
 }
 // кто так и не вошёл — в резерв своего зала (в план попадёт как Р-…)
 function settleNP(D) {
@@ -997,9 +1047,39 @@ function crossDay() {
 const allIds = D => [...Object.values(D.rooms).flatMap(R => [...R.ops, ...R.reserve]), ...D.notPlaced];
 
 // =====================================================================
+//  Комментарии хирургов: учтено ли, почему нет, что можно сделать
+// =====================================================================
+function wishReport(D, o) {
+  const w = o.wish, out = [];
+  const R = o.room != null ? D.rooms[o.room] : null;
+  const idx = R ? R.ops.indexOf(o.id) + 1 : 0, inPlan = idx > 0;
+  if (!inPlan) return [{ok: false, txt: 'пациент не в основном плане (резерв)'}];
+  if (w.pos) out.push({ok: idx === Math.min(w.pos, R.ops.length), txt: `просит ${w.pos}-ю очередь — стоит ${idx}-й`, why: w.pos !== idx ? (o.wishConflict || (o.hungry && w.pos === 1 ? 'поступает в день операции — первым нельзя (час на оформление)' : lastRank(o) ? 'инфекция/гнойная — только в конце' : 'иначе нарушается очерёдность или время в зале')) : ''});
+  if (w.avoidPos) out.push({ok: idx !== w.avoidPos, txt: `не может в ${w.avoidPos}-ю очередь — стоит ${idx}-й`});
+  if (w.nb) out.push({ok: surgS(o) >= w.nb - 1, txt: `хирург свободен с ${hm(w.nb)} — операция ${S.surgFull ? 'начинается' : 'разрез'} в ${hm(surgS(o))}`});
+  if (w.fb) out.push({ok: surgE(o) <= w.fb + 1, txt: `закончить до ${hm(w.fb)} — хирург освободится в ${hm(surgE(o))}`});
+  if (w.room) out.push({ok: o.room === w.room, txt: `просит ${w.room}-ю операционную — стоит в ${o.room}-й`});
+  if (w.last) out.push({ok: idx === R.ops.length, txt: `просит последней — стоит ${idx}-й из ${R.ops.length}`});
+  return out;
+}
+// где ещё просьба выполнима (пробный перенос в другой зал, без вытеснения и без новых накладок)
+function wishRooms(D, o) {
+  if (o.room == null) return [];
+  const base = snapDay(D), from = o.room, conf0 = conflictsCount(D), res = [];
+  for (const R2 of Object.values(D.rooms)) {
+    if (R2.n === from || R2.manual || !roomAllowed(o, R2.n)) continue;
+    loadSnap(D, base); detach(D, o.id); R2.ops.push(o.id); recompute(D);
+    const rep = wishReport(D, o).filter(x => !/операционную/.test(x.txt));
+    if (rep.length && rep.every(x => x.ok) && !R2.ops.some(z => P.ops[z].over) && conflictsCount(D) <= conf0) res.push(R2.n);
+  }
+  loadSnap(D, base);
+  return res;
+}
+
+// =====================================================================
 //  Проверки
 // =====================================================================
-function checks(D) {
+function checks(D, full) {
   const A = [];
   const add = (lvl, txt, id, acts) => A.push({lvl, txt, id, acts: acts || []});
   const nm = o => `${o.name || 'без ФИО'} (${ageShort(o)}, ${o.pay})`;
@@ -1030,10 +1110,31 @@ function checks(D) {
     if (o.pay === '?') add('w', `Непонятный вид оплаты «${o.payRaw}»: ${nm(o)}.`, id);
     if (o.payMixed) add('w', `Указаны К/А и ПМУ одновременно («${o.payRaw}») — принят как ПМУ: ${nm(o)}.`, id);
     if (o.hospFuture) add('w', `Дата госпитализации ${o.hosp} позже даты операции — опечатка?: ${nm(o)}.`, id);
-    if (o.wishConflict) add('w', `Пожелание не учтено: ${o.wishConflict}. ${nm(o)} → можно в другой зал или другой день.`, id);
-    if (inPlan && o.fbMiss) add('w', `Хирург не успевает к ${hm(o.wish.fb)} (операция до ${hm(surgE(o))}) (пожелание «${o.wish.text}»): ${nm(o)}.`, id);
-    if (inPlan && o.wish.room && o.room !== o.wish.room) add('i', `Просят ${o.wish.room}-ю операционную: ${nm(o)}.`, id, [{t: `→ в зал ${o.wish.room}`, f: () => moveOp(id, o.wish.room, 'ops')}]);
-    if (o.autoFrom && o.autoTo && inPlan) add('s', `Программа перенесла из зала ${o.autoFrom} в зал ${o.autoTo} (в зале ${o.autoFrom} не помещался): ${nm(o)}.`, id, [{t: `↩ вернуть в зал ${o.autoFrom}`, f: () => moveOp(id, o.autoFrom, 'ops')}]);
+    if (false) add('w', ``, id);
+    if (false && inPlan && o.fbMiss) add('w', `Хирург не успевает к ${hm(o.wish.fb)} (операция до ${hm(surgE(o))}) (пожелание «${o.wish.text}»): ${nm(o)}.`, id);
+    if ((o.wishList || []).length) {
+      const rep = wishReport(D, o), bad = rep.filter(x => !x.ok);
+      const who = o.lead ? `Хирург ${o.lead}` : 'Отделение';
+      const head = `💬 ${who}: «${o.wishList.join('; ')}» — ${nm(o)}. `;
+      let lvl, body, acts = [];
+      if (!rep.length) { lvl = 'i'; body = 'Программа не поняла просьбу — прочитайте и решите сами.'; }
+      else if (!bad.length) { lvl = 's'; body = 'Учтено: ' + rep.map(x => x.txt).join('; ') + '.'; }
+      else {
+        lvl = 'w';
+        body = 'Не учтено: ' + bad.map(x => x.txt + (x.why ? ` (${x.why})` : '')).join('; ') + '.';
+        if (o.wishConflict) body += ' Просьба нарушает приоритет по возрасту — разумна ли она, решите вы.';
+        if (full) {
+          const rooms = wishRooms(D, o);
+          if (rooms.length) body += ` В зале ${rooms.join(', ')} просьба выполнима без нарушения очерёдности.`;
+          rooms.slice(0, 3).forEach(n => acts.push({t: `→ зал ${n} (просьба выполнима)`, f: () => moveOp(id, n, 'ops')}));
+        }
+        const posItem = o.wish.pos && o.room != null;
+        if (posItem) acts.push({t: `учесть: поставить ${o.wish.pos}-й очередью вручную`, f: () => { const D2 = curDay(); const R = D2.rooms[o.room]; snap(); detach(D2, id); R.ops.splice(Math.min(o.wish.pos - 1, R.ops.length), 0, id); o.reserve = false; o.wasNP = false; R.manual = true; recompute(D2); render(); blinkRow(id); }});
+        if (o.wish.fb && !o.wish.pos && o.room != null) acts.push({t: 'учесть: поставить первой вручную', f: () => { const D2 = curDay(); const R = D2.rooms[o.room]; snap(); detach(D2, id); R.ops.unshift(id); o.reserve = false; o.wasNP = false; R.manual = true; recompute(D2); render(); blinkRow(id); }});
+      }
+      add(lvl, head + body, id, acts);
+    }
+    if (o.autoFrom && o.autoTo && inPlan) add('s', `Программа перенесла из зала ${o.autoFrom} в зал ${o.autoTo} (${o.wishMoved ? 'там выполнима просьба хирурга, зал своего отделения' : 'в зале ' + o.autoFrom + ' не помещался'}): ${nm(o)}.`, id, [{t: `↩ вернуть в зал ${o.autoFrom}`, f: () => moveOp(id, o.autoFrom, 'ops')}]);
     if (o.wasNP && !inPlan) add(o.pay === 'ПМУ' ? 'e' : 'w', `Не вошёл в основной план — поставлен в резерв зала ${o.room}${o.npWhy ? ' (' + o.npWhy + ')' : ''}: ${nm(o)}. Варианты — в блоке «Мозг».`, id);
     if (inPlan && o.delayBy && o.start >= o.delay - 1) add('s', `Начало сдвинуто к ${hm(o.start)} (разрез ≈${hm(surgS(o))}): хирург ${o.delayBy.who} до ${hm(o.delayBy.until)} оперирует в зале ${o.delayBy.room} — ${nm(o)}.`, id);
     if (o.hungry && inPlan) add('i', `Поступит голодным, подача к ${hm(o.start)}: ${nm(o)}.`, id);
@@ -1157,7 +1258,7 @@ function render() {
   renderDays(); renderWeek();
   const D = curDay();
   const st = dayStats(D);
-  renderKpis(D, st); renderBrain(D); renderTimeline(D); renderRooms(D); renderNotPlaced(D); renderAlerts(D);
+  renderKpis(D, st); renderBrain(D); renderTimeline(D); renderRooms(D); renderNotPlaced(D); renderAlerts(D); armBlink(D);
 }
 
 function renderDays() {
@@ -1268,8 +1369,8 @@ function opRow(o, i, R, lst) {
     o.autoTo && o.autoTo === R.n ? `<span class="fl mv">из зала ${o.autoFrom}</span>` : '', o.late ? '<span class="fl red">новый (строка красным)</span>' : '', o.markedLong ? '<span class="fl ls">дата красным — долго лежит</span>' : '',
     o.over ? '<span class="fl inf">не помещается</span>' : ''].join('');
   const num = lst === 'reserve' ? 'Р-' + (i + 1) : R ? R.n + '-' + (i + 1) : '—';
-  const wish = o.wish.text ? `<div class="wish">${esc(o.wish.text)}</div>` : '';
-  return `<tr class="op ${lst === 'reserve' ? 'res' : ''} ${o.over ? 'over' : ''} ${SEL === o.id ? 'sel' : ''}" draggable="true" data-id="${o.id}" data-room="${R ? R.n : ''}" data-list="${lst}">
+  const wish = (o.wishList || []).length ? `<div class="wish">💬 ${esc(o.wishList.join(' · '))}</div>` : '';
+  return `<tr data-wish="${(o.wishList || []).length ? 1 : ''}" class="op ${lst === 'reserve' ? 'res' : ''} ${o.over ? 'over' : ''} ${SEL === o.id ? 'sel' : ''}" draggable="true" data-id="${o.id}" data-room="${R ? R.n : ''}" data-list="${lst}">
     <td class="no" title="перетащите, чтобы переставить">⋮⋮ ${num}</td>
     <td class="tm">${o.start != null ? hm(o.start) + '–' + hm(o.end) : '—'}<small>${durTxt(o.main)} + ${durTxt(anOf(o))}</small></td>
     <td><div class="nm">${esc(o.name || '— без ФИО —')}</div><div class="sub">${esc(ageShort(o))} · госп. ${esc(o.hosp || '?')}${o.stay != null ? ` (${o.stay} дн.)` : ''} · ${esc(o.ward)}</div>${wish}<div class="flags">${flags}</div></td>
@@ -1346,8 +1447,25 @@ function bindRows(root) {
   });
 }
 
+let BLINKED = new Set(), BLINK_OBS = null;
+function blinkRow(id) {
+  const tr = document.querySelector(`tr[data-id="${id}"]`); if (!tr) return;
+  tr.classList.remove('blink'); void tr.offsetWidth; tr.classList.add('blink');
+  setTimeout(() => tr.classList.remove('blink'), 3100);
+}
+// строка с комментарием хирурга мигает 3 секунды, когда впервые попадает на экран
+function armBlink(D) {
+  if (BLINK_OBS) BLINK_OBS.disconnect();
+  if (!('IntersectionObserver' in window)) return;
+  BLINK_OBS = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    const id = e.target.dataset.id, k = D.key + ':' + id;
+    if (BLINKED.has(k)) return; BLINKED.add(k); blinkRow(id);
+  }), {threshold: 0.6});
+  document.querySelectorAll('tr.op[data-wish="1"]').forEach(tr => BLINK_OBS.observe(tr));
+}
 function renderAlerts(D) {
-  const A = checks(D);
+  const A = checks(D, true);
   const cnt = l => A.filter(a => a.lvl === l).length;
   const F = {all: 'все', e: 'ошибки ' + cnt('e'), w: 'внимание ' + cnt('w'), i: 'инфо ' + cnt('i'), s: 'сделано ' + cnt('s')};
   const list = A.filter(a => FILTER === 'all' || a.lvl === FILTER).sort((a, b) => 'ewsi'.indexOf(a.lvl) - 'ewsi'.indexOf(b.lvl));
@@ -1356,7 +1474,7 @@ function renderAlerts(D) {
   $$('#alerts .filt button').forEach(b => b.onclick = () => { FILTER = b.dataset.f; renderAlerts(D); });
   $$('#alerts .al').forEach(el => {
     const a = list[+el.dataset.i];
-    el.onclick = e => { if (e.target.closest('button')) return; if (a.id) { SEL = a.id; render(); const r = document.querySelector(`tr[data-id="${a.id}"]`); if (r) r.scrollIntoView({block: 'center', behavior: 'smooth'}); } };
+    el.onclick = e => { if (e.target.closest('button')) return; if (a.id) { SEL = a.id; render(); const r = document.querySelector(`tr[data-id="${a.id}"]`); if (r) { r.scrollIntoView({block: 'center', behavior: 'smooth'}); setTimeout(() => blinkRow(a.id), 350); } } };
     el.querySelectorAll('[data-x]').forEach(b => b.onclick = () => a.acts[+b.dataset.x].f());
   });
 }
@@ -1374,7 +1492,7 @@ function openEdit(id) {
     ${f('dx', 'Диагноз', o.dx, true)}
     ${f('opname', 'Название операции', o.opname, true)}
     <div class="row2">${f('team', 'Бригада (каждый с новой строки)', o.team, true)}${f('anest', 'Анестезиолог', o.anest)}</div>
-    ${f('wishExtra', 'Пожелания (например: «2 очередь», «с 11:00», «консультации до 10:30», «до 17:00»)', [o.noExtra, o.anWish, o.wishExtra].filter(Boolean).join('; '), true)}
+    ${f('wishExtra', 'Пожелания (например: «2 очередь», «с 11:00», «консультации до 10:30», «до 17:00»)', [o.noExtra, o.anWish, ...(o.cellComments || []), o.wishExtra].filter(Boolean).join('; '), true)}
     <label class="chk"><input type="checkbox" data-c="hungryForce" ${o.hungry ? 'checked' : ''}> Поступит голодным (в день операции)</label>
     <label class="chk"><input type="checkbox" data-c="infForce" ${o.infection ? 'checked' : ''}> Инфекция (идёт последним)</label>
     <label class="chk"><input type="checkbox" data-c="dirtyForce" ${o.dirty ? 'checked' : ''}> Гнойная («грязная») операция — самой последней</label>
@@ -1388,7 +1506,7 @@ function openEdit(id) {
   $('#dSave').onclick = () => {
     snap();
     $$('#drawer [data-k]').forEach(e => { const k = e.dataset.k; o[k] = k === 'fioRest' ? e.value.split('\n').map(s => s.trim()).filter(Boolean) : e.value; });
-    o.noExtra = ''; o.anWish = '';
+    o.noExtra = ''; o.anWish = ''; o.cellComments = [];
     const hg = $('#drawer [data-c="hungryForce"]').checked, inf = $('#drawer [data-c="infForce"]').checked, dir = $('#drawer [data-c="dirtyForce"]').checked;
     o.hungryForce = null; o.infForce = null; o.dirtyForce = null; derive(o, D.date);
     if (hg !== o.hungry) o.hungryForce = hg; if (inf !== o.infection) o.infForce = inf; if (dir !== o.dirty) o.dirtyForce = dir; derive(o, D.date);
@@ -1472,9 +1590,8 @@ function roomHeadParas(D, R) {
   ];
 }
 function opCells(o, num) {
-  const isWish = l => !/^\s*[\d\s/№-]+\s*$/.test(l) && !/^[ABОАВ0]{1,2}\s*\(|Rh|резус|групп/i.test(l);
-  const wishLines = [o.noExtra, ...(o.fioRest || []).filter(isWish), o.anWish, o.wishExtra].map(clean).filter(Boolean);
-  const infoLines = (o.fioRest || []).filter(l => !isWish(l)).map(clean).filter(Boolean);
+  // комментарии хирургов («1 очередь», «до 17:00» и т. п.) в утверждаемый план не попадают — они только в «Проверках»
+  const infoLines = (o.fioRest || []).filter(l => !isCommentLine(l)).map(clean).filter(Boolean);
   let dx = richLines(o.dxRich, o.dx);
   if (o.infection) dx = dx.map(p => INF_RE.test(p.map(r => r.t).join('')) ? p.map(r => ({...r, b: true, hl: 'yellow'})) : p);
   if (o.infection && !dx.some(p => p.some(r => r.hl))) dx.push([R_('Инфекция', {b: true, hl: 'yellow'})]);
@@ -1482,7 +1599,7 @@ function opCells(o, num) {
   const timeL = (o.timeLines && o.timeLines.join(' ').replace(/\s+/g, ' ').trim() === o.timeTxt) ? o.timeLines.map(clean).filter(Boolean).map(s => [R_(s)]) : cellLines(o.timeTxt);
   return [
     [[R_(num, {b: true})], ...(S.showTimes && o.start != null ? [[R_('≈' + hm(o.start))]] : [])],
-    [[R_(clean(o.name))], ...infoLines.map(l => [R_(l)]), ...wishLines.map(l => [R_(l, {hl: 'yellow'})])],
+    [[R_(clean(o.name))], ...infoLines.map(l => [R_(l)])],
     cellLines(o.ageTxt), [[R_(clean(o.hosp), o.hungry ? {b: true, color: '7030A0'} : {})]], [[R_(payTxt(o), o.pay === 'ПМУ' ? {hl: 'green'} : {})]], cellLines(o.ward),
     dx, richLines(o.opRich, o.opname), timeL, cellLines(o.team), cellLines(o.anest)
   ];
@@ -1853,8 +1970,8 @@ function demo() {
         ['1-4', 'Пример Полина\n30004', '38', '01.12', 'ВМП', 'ЧЛХ', 'Анкилоз ВНЧС. Сопут. диагноз: гепатит С', 'Артропластика ВНЧС', 'кЭТН 4:00', 'Никитин Е.Е.\nЗайцев Д.Д.', 'Тихонов']]},
         {n: 3, resp: 'Фёдоров', ops: [
         ['3-1', 'Пример Роман\n30005', '23', '06.12', 'К/А', 'ЧЛХ', 'Сочетанная деформация челюстей', 'Ортогнатическая операция', 'кЭТН 6:00', 'Григорьев К.К.\nординатор', 'Тихонов'],
-        ['3-2', 'Пример Софья\n30006', '57', '04.12', 'ВМП', 'ЧЛХ', 'Посттравматический дефект скуло-глазничного комплекса', 'Реконструкция стенок глазницы', 'кЭТН 3:30', 'Фёдоров Ж.Ж.', 'Тихонов'],
-        ['3-3', 'Пример Тимур\n30007', '66', '06.12', 'ОМС', 'ЧЛХ', 'Киста верхнечелюстной пазухи', 'Синусотомия', 'кЭТН 1:30', 'Фёдоров Ж.Ж.', 'Тихонов', {}, {3: {c: 'FF0000'}}]]}]},
+        ['3-2', 'Пример Софья\n30006', '57', '04.12', 'ВМП', 'ЧЛХ', 'Посттравматический дефект скуло-глазничного комплекса', 'Реконструкция стенок глазницы. Хирург не может после 14:00', 'кЭТН 3:30', 'Фёдоров Ж.Ж.', 'Тихонов'],
+        ['3-3', 'Пример Тимур\n30007', '66', '06.12', 'ОМС', 'ЧЛХ', 'Киста верхнечелюстной пазухи. В первую очередь хирург консультирует', 'Синусотомия', 'кЭТН 1:30', 'Фёдоров Ж.Ж.', 'Тихонов', {}, {3: {c: 'FF0000'}}]]}]},
       {...TUE, rooms: [{n: 1, resp: 'Зайцев', ops: [
         ['1-1', 'Пример Ульяна\n30008', '41', '07.12', 'ВМПвОМС', 'ЧЛХ', 'Новообразование околоушной железы', 'Паротидэктомия', 'кЭТН 3:30', 'Зайцев Д.Д.', 'Тихонов']]}]}]],
     'РЧЛиПХ_5ЭТАЖ_пример.docx': ['РЧЛиПХ', [
