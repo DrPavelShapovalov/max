@@ -1274,12 +1274,13 @@ function renderDays() {
       <label class="chk"><input type="checkbox" id="cSan" ${curDay().sanitary ? 'checked' : ''}> санитарный день (без операций)</label></div>
       <div style="display:flex;flex-direction:column;gap:6px;justify-content:center">
       <button class="btn sm" id="bRebuild" title="Собрать план дня заново по правилам из файлов (ваши правки этого дня сбросятся)">⟳ Пересобрать день</button>
-      <button class="btn sm" id="bAdd">＋ Ещё файлы</button></div>` : '');
+      <button class="btn sm" id="bAdd">＋ Ещё файлы</button><button class="btn sm" id="bFeed" title="Лист подачи пациентов для постовых сестёр (Word и PDF) на выбранный день">⇩ Лист подачи</button></div>` : '');
   $$('.day').forEach(e => e.onclick = () => { CUR = +e.dataset.day; SEL = null; render(); });
   $('#cFinal').onchange = e => { snap(); curDay().final = e.target.checked; render(); };
   $('#cSan').onchange = e => { snap(); curDay().sanitary = e.target.checked; render(); };
   $('#bRebuild').onclick = () => rebuildDay();
   $('#bAdd').onclick = () => $('#fIn').click();
+  $('#bFeed').onclick = () => { const D = curDay(); if (D.sanitary) return toast('Санитарный день — подачи нет'); downloadFeed([D]); toast('Лист подачи: Word и PDF'); };
 }
 
 function renderWeek() {
@@ -1635,6 +1636,73 @@ function docModel(days) {
   return B;
 }
 
+// ---------- Лист подачи для постовых сестёр (приказ о графике операций, п. 5.2–5.3; алгоритм подготовки к подаче) ----------
+const DEPT_CLIN = {'ХЛАЧЧЛО': 'Д', 'ДЧЛХ': 'Д', 'ЧЛХ': 'В', 'РЧЛиПХ': 'В'};
+const BUILD = {'В': 'ВК, стр. 1', 'Д': 'ДК, стр. 5'};
+const FEED_GRID = [1150, 1000, 2600, 900, 1300, 700, 3650, 1000, 1500, 1677]; // сумма 15477 — ширина страницы между полями
+const FEED_HEAD = ['Порядок\nподачи', 'В шлюз к', 'Ф.И.О.\n№ и/б', 'Возраст', 'Операционная', '№ в зале', 'Операция', 'Длит.', 'Хирург', 'Отметки'];
+const postOf = o => deptFrom(o.ward) || o.srcDept || '—';
+function feedModel(days) {
+  const B = [];
+  let first = true;
+  for (const D of days) {
+    // кто идёт в основной план: пост → список
+    const posts = {};
+    for (const R of Object.values(D.rooms)) R.ops.forEach((id, i) => { const o = P.ops[id]; (posts[postOf(o)] = posts[postOf(o)] || []).push({o, R, i}); });
+    const reserves = {};
+    for (const R of Object.values(D.rooms)) R.reserve.forEach((id, i) => { const o = P.ops[id]; (reserves[postOf(o)] = reserves[postOf(o)] || []).push({o, R, i}); });
+    const names = [...new Set([...Object.keys(posts), ...Object.keys(reserves)])].sort((a, b) => (DEPTS.indexOf(a) + 9) % 9 - (DEPTS.indexOf(b) + 9) % 9);
+    for (const post of names) {
+      if (!first) B.push({k: 'break'}); first = false;
+      const list = posts[post] || [];
+      const other = x => DEPT_CLIN[post] && DEPT_CLIN[post] !== roomClin(x.R.n);
+      // первая очередь: одновременно к 8:25 — сначала в другой корпус, затем самые длинные, затем в самые загруженные залы
+      const firsts = list.filter(x => x.i === 0 && !x.o.hungry && !x.o.delay).sort((a, b) => (other(b) - other(a)) || (durOf(b.o) - durOf(a.o)) || (b.R.busy - a.R.busy));
+      const rest = list.filter(x => !firsts.includes(x)).sort((a, b) => a.o.start - b.o.start);
+      const shl = toMin(S.start) - 5;
+      const row = (x, ord, when) => {
+        const o = x.o, marks = [];
+        if (o.hungry) marks.push('поступает в день операции (голодный)');
+        if (o.age != null && o.age < 16) marks.push('ребёнок до 15 лет — подавать с хирургом/ассистентом');
+        if (other(x)) marks.push('в другой корпус');
+        if (o.dirty) marks.push('гнойная'); else if (o.infection) marks.push('инфекция');
+        const ib = (o.fioRest || []).find(l => /^\s*\d{3,}/.test(l));
+        return {type: 'op', h: 500, cells: [
+          [[R_(String(ord), {b: true})]], [[R_(when, {b: true})]], [[R_(clean(o.name))], ...(ib ? [[R_(clean(ib))]] : [])],
+          [[R_(ageShort(o))]], [[R_(`${x.R.n}-я`, {b: true})], [R_(BUILD[roomClin(x.R.n)])]], [[R_(`${x.R.n}-${x.i + 1}`)]],
+          cellLines(o.opname), [[R_(durTxt(durOf(o)))]], [[R_(o.lead || '')]], marks.map(m => [R_(m, /голодн|другой/.test(m) ? {b: true} : {})])
+        ]};
+      };
+      const rows = [{type: 'head', h: 600, cells: FEED_HEAD.map(h => h.split('\n').map(x => [R_(x, {b: true, size: 9})]))}];
+      firsts.forEach((x, k) => rows.push(row(x, k + 1, hm(shl))));
+      rest.forEach((x, k) => rows.push(row(x, firsts.length + k + 1, (x.o.hungry && x.i === 0 ? '' : '≈') + hm(Math.max(shl, x.o.start - 10)))));
+      if (!list.length) rows.push({type: 'op', h: 500, cells: FEED_HEAD.map(() => [])});
+      B.push(P_([R_('ЛИСТ ПОДАЧИ ПАЦИЕНТОВ В ОПЕРАЦИОННЫЙ БЛОК', {b: true, size: 14})], {align: 'center'}));
+      B.push(P_([R_(`Пост: ${post}`, {b: true, size: 12}), R_(`     ${WD_ACC[D.wd].toLowerCase()} ${dstr(D.date)}${D.final ? '' : ' (предварительный план)'}`, {size: 12})], {align: 'center'}));
+      B.push(P_(''));
+      B.push({k: 'table', grid: FEED_GRID, ind: 0, border: true, rows});
+      if ((reserves[post] || []).length) {
+        B.push(P_(''));
+        B.push(P_([R_('Резерв — подаются только по вызову операционной сестры:', {b: true})]));
+        B.push(P_((reserves[post] || []).map(x => `${clean(x.o.name)} (${ageShort(x.o)}) — зал ${x.R.n}, ${x.o.lead || ''}`).join('; ')));
+      }
+      B.push(P_(''));
+      B.push(P_([R_('Первая очередь — в шлюз операционного блока (до красной черты) к ' + hm(shl) + '. ', {b: true}), R_('Если с поста одновременно подаётся несколько пациентов — в порядке столбца «Порядок подачи»: сначала в другой корпус, затем на более длительные операции, затем в самые загруженные залы.')]));
+      B.push(P_('Следующие пациенты — по вызову операционной медицинской сестры; время в таблице ориентировочное (≈). Перерыв между вывозом предыдущего и подачей следующего — не более 40 минут.'));
+      B.push(P_('Без заполненного чек-листа предоперационной подготовки пациента в операционный блок не подавать. Детей до 15 лет включительно — подавать с хирургом или ассистентом. Снять украшения, пирсинг, съёмные протезы; проверить режим голода.'));
+      B.push(P_(''));
+      B.push(P_('Постовая медицинская сестра _______________ / _______________ /'));
+    }
+  }
+  return B;
+}
+async function downloadFeed(days) {
+  const B = feedModel(days);
+  const nm = 'List_podachi_' + (days.length === 1 ? dstr(days[0].date) : dstr(days[0].date).slice(0, 5) + '-' + dstr(days[days.length - 1].date));
+  download(toDocx(B), nm + '.docx');
+  const pdf = await toPdf(B); setTimeout(() => download(pdf, nm + '.pdf'), 600);
+}
+
 // ---------- Word (.docx) без библиотек ----------
 const xe = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
 function wRun(r) {
@@ -1816,6 +1884,7 @@ function approveDialog() {
   $('#modal').innerHTML = `<h3>Утвердить план</h3>
     <p class="note">Скачаются два файла: Word (.docx) и PDF, в формате плана на утверждение главному врачу. Статистика выбранных дней сохранится (только цифры, без пациентов).</p>
     ${days.map((D, i) => `<label class="chk"><input type="checkbox" data-d="${D.key}" ${P.days.indexOf(D) === CUR || days.length > 1 ? 'checked' : ''}> <b class="mono">${WD_SH[D.wd]} ${dstr(D.date)}</b> ${D.final ? '<span class="tag fin">окончательный</span>' : '<span class="tag pre">предварительный</span>'} ${errs[i][1] ? `<span class="fl inf">ошибок: ${errs[i][1]}</span>` : ''}</label>`).join('')}
+    <label class="chk"><input type="checkbox" id="mFeed" checked> также лист подачи для постовых сестёр (отдельные Word и PDF)</label>
     <label class="chk"><input type="checkbox" id="mTimes" ${S.showTimes ? 'checked' : ''}> добавить в № расчётное время начала (≈9:40)</label>
     <div style="display:flex;gap:8px;margin-top:14px"><button class="btn pri" id="mGo">Утвердить и скачать</button><button class="btn" id="mNo">Отмена</button></div>`;
   $('#modal').classList.add('on'); $('#shade').classList.add('on');
@@ -1833,6 +1902,7 @@ function approveDialog() {
       download(toDocx(B), nm + '.docx');
       const pdf = await toPdf(B);
       setTimeout(() => download(pdf, nm + '.pdf'), 600);
+      if ($('#mFeed').checked) setTimeout(() => downloadFeed(sel), 1400);
       const h = hist();
       for (const D of sel) { const st = dayStats(D); st.savedAt = new Date().toISOString(); const old = h[D.key]; if (!old || !old.final || st.final) h[D.key] = st; }
       const ok = saveHist(h);
