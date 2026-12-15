@@ -122,7 +122,7 @@ def seo_head(c, en=False):
     name = ' '.join(x for x in (h.get('firstName'), h.get('middleName'), h.get('lastName')) if x)
     full = ' '.join(x for x in (h.get('lastName'), h.get('firstName'), h.get('middleName')) if x)   # «Шаповалов Павел Игоревич» — так ищут врача
     title = f'{full} — детский челюстно-лицевой хирург, к.м.н.'
-    desc = ('Детский челюстно-лицевой хирург, к.м.н., ЦНИИСиЧЛХ, Москва. Дистракционный остеогенез нижней челюсти, '
+    desc = ('Детский челюстно-лицевой хирург, к.м.н., заведующий операционным блоком ЦНИИСиЧЛХ, Москва. Дистракционный остеогенез нижней челюсти, '
             'сужение челюстей, кисты, костная пластика. Клинические случаи и статьи.')
     e = lambda v: html.escape(v, quote=True)
     work = c.get('work', {})
@@ -138,7 +138,7 @@ def seo_head(c, en=False):
          'about': {'@id': SITE + '#person'}},
         {'@type': 'Person', '@id': SITE + '#person', 'name': name, 'alternateName': alt, 'givenName': h.get('firstName'),
          'additionalName': h.get('middleName'), 'familyName': h.get('lastName'), 'url': SITE, 'image': SITE + 'img/og-cover.jpg',
-         'jobTitle': 'Детский челюстно-лицевой хирург', 'honorificSuffix': 'к.м.н.', 'description': desc, 'worksFor': org, 'sameAs': same,
+         'jobTitle': ['Детский челюстно-лицевой хирург', 'Заведующий операционным блоком'], 'honorificSuffix': 'к.м.н.', 'description': desc, 'worksFor': org, 'sameAs': same,
          'knowsAbout': [d.get('title') for d in c.get('directions', []) if d.get('title')]},
         {'@type': 'Physician', '@id': SITE + '#physician', 'name': name, 'url': SITE, 'image': SITE + 'img/og-cover.jpg',
          'description': desc, 'address': addr, 'parentOrganization': org, 'sameAs': same}]}

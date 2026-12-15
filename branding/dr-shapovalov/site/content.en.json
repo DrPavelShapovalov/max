@@ -9,12 +9,12 @@
   "hero": {
     "firstName": "Pavel",
     "lastName": "Shapovalov",
-    "lede": "Oral and maxillofacial surgeon, PhD (Candidate of Medical Sciences). Pediatric Clinic of Maxillofacial Surgery, Central Research Institute of Dental and Maxillofacial Surgery, Moscow. I treat children and teenagers.",
+    "lede": "Oral and maxillofacial surgeon, PhD (Candidate of Medical Sciences), Head of the Operating Unit at the Central Research Institute of Dental and Maxillofacial Surgery, Moscow. I operate on children and teenagers.",
     "cardLine1": "PhD · oral and maxillofacial surgery",
-    "cardLine2": "CRIDMS · pediatric clinic",
+    "cardLine2": "CRIDMS · Head of Operating Unit",
     "portrait": "img/portrait.jpg",
     "middleName": "",
-    "ledePro": "Oral and maxillofacial surgeon, PhD (specialty 3.1.2 Oral and Maxillofacial Surgery). Dissertation on the clinical effectiveness of distraction osteogenesis in children with mandibular hypoplasia. 13 papers and 7 talks, including at the EACMFS Congress.",
+    "ledePro": "Oral and maxillofacial surgeon, PhD (specialty 3.1.2 Oral and Maxillofacial Surgery), Head of the Operating Unit at CRIDMS. Dissertation on the clinical effectiveness of distraction osteogenesis in children with mandibular hypoplasia. 13 papers and 7 talks, including at the EACMFS Congress.",
     "figure": "img/hero-figure-2.webp"
   },
   "readings": [
@@ -84,7 +84,7 @@
   },
   "about": {
     "heading": "Surgeon at a **pediatric clinic**",
-    "text": "Since 2021 I have worked as an oral and maxillofacial surgeon in the Department of Surgical Treatment of Craniomaxillofacial Anomalies, Pediatric Clinic of Maxillofacial Surgery, Central Research Institute of Dental and Maxillofacial Surgery (Moscow). I operate on children and teenagers: I place mandibular distraction devices, expand the upper and lower jaws, remove jaw cysts and benign tumours, and perform bone grafting. On my blog I show real cases with numbers and terms that make sense to both patients and colleagues.",
+    "text": "Since 16 December 2026 I have been Head of the Operating Unit at the Central Research Institute of Dental and Maxillofacial Surgery. Since 2021 I have worked as an oral and maxillofacial surgeon in the Department of Surgical Treatment of Craniomaxillofacial Anomalies, Pediatric Clinic of Maxillofacial Surgery, Central Research Institute of Dental and Maxillofacial Surgery (Moscow). I operate on children and teenagers: I place mandibular distraction devices, expand the upper and lower jaws, remove jaw cysts and benign tumours, and perform bone grafting. On my blog I show real cases with numbers and terms that make sense to both patients and colleagues.",
     "facts": [
       {
         "label": "Degree",
@@ -92,7 +92,7 @@
       },
       {
         "label": "Position",
-        "value": "Oral and maxillofacial surgeon"
+        "value": "Head of the Operating Unit, Central Research Institute of Dental and Maxillofacial Surgery (since 16 December 2026); oral and maxillofacial surgeon"
       },
       {
         "label": "Workplace",
