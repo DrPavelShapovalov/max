@@ -265,10 +265,12 @@ const DEF = {
   anMode:'plan', anDef:70, intub:30, extub:30, lead:60, longStay:5, autoMove:true, surgFull:true,
   kidsBands:'', adultBands:'',
   rooms:{1:{c:'В',d:'ЧЛХ'},2:{c:'В',d:'РЧЛиПХ'},3:{c:'В',d:'ЧЛХ'},4:{c:'В',d:'РЧЛиПХ'},5:{c:'В',d:'общая'},6:{c:'Д',d:'ХЛАЧЧЛО'},7:{c:'Д',d:'ДЧЛХ'}},
-  room5:{1:'',2:'',3:'ЧЛХ',4:'РЧЛиПХ',5:'ЧЛХ, РЧЛиПХ'},
+  room5:{1:'ЧЛХ',2:'РЧЛиПХ',3:'ЧЛХ',4:'РЧЛиПХ',5:'ЧЛХ, РЧЛиПХ'}, // с 2027: Пн, Ср — ЧЛХ (4 этаж); Вт, Чт — РЧЛиПХ (5 этаж); Пт — общая
   chief:'', anest:'', head:'Шаповалов П.И.', showTimes:false, theme:'dark'
 };
 let S = (() => { try { return Object.assign(structuredClone(DEF), JSON.parse(localStorage.getItem('zavob.settings') || '{}')); } catch (e) { return structuredClone(DEF); } })();
+// закрепление 5-го зала до 2027 года (Пн, Вт — не закреплён) заменяем на новое, если его не меняли вручную
+(() => { const old = {1:'',2:'',3:'ЧЛХ',4:'РЧЛиПХ',5:'ЧЛХ, РЧЛиПХ'}; if (S.room5 && [1,2,3,4,5].every(w => (S.room5[w] || '') === old[w])) S.room5 = structuredClone(DEF.room5); })();
 const saveS = () => { try { localStorage.setItem('zavob.settings', JSON.stringify(S)); } catch (e) {} };
 document.documentElement.dataset.theme = S.theme;
 const bands = s => String(s).split(/[,;\s]+/).map(Number).filter(n => !isNaN(n) && n > 0);
@@ -1091,9 +1093,13 @@ function checks(D, full) {
     if (fri && R.srcEnd && R.srcEnd > toMin(S.f2) && ops.length) add('w', `Зал ${R.n}: в плане отделения указано «до ${hm(R.srcEnd)}», а в пятницу (генуборка) операционное время до ${S.f2}.`);
     if (ops.some(o => o.over)) add('e', `Зал ${R.n}: не укладывается в ${R.shiftUsed === 1 ? '1-ю смену' : 'смену'} (до ${hm(R.end)}), нужно до ${hm(R.start + R.need)}.`, ops.find(o => o.over).id);
     if (R.n === 5 && ops.length) {
+      // правило освобождения: если закреплённое отделение 5-й зал в этот день не заняло, его может занять другое
       const own = (S.room5[D.wd] || '').toUpperCase();
-      const foreign = [...new Set(ops.map(o => o.srcDept).filter(d => d && own && !own.includes(d.toUpperCase())))];
-      if (foreign.length) add('w', `5-й зал в ${WD_SH[D.wd]} закреплён за ${S.room5[D.wd]}, а запланировано ${foreign.join(', ')}.`);
+      const isOwn = d => own.split(/[,;]+/).map(x => x.trim()).filter(Boolean).includes(d.toUpperCase());
+      const foreign = [...new Set(ops.map(o => o.srcDept).filter(d => d && own && !isOwn(d)))];
+      const ownOps = ops.filter(o => o.srcDept && isOwn(o.srcDept)).length;
+      if (foreign.length && !ownOps) add('i', `5-й зал в ${WD_SH[D.wd]} закреплён за ${S.room5[D.wd]}, но это отделение его не заняло — зал отдан ${foreign.join(', ')} (правило освобождения).`);
+      else if (foreign.length) add('w', `5-й зал в ${WD_SH[D.wd]} закреплён за ${S.room5[D.wd]}, а запланировано ещё ${foreign.join(', ')} — приоритет у закреплённого отделения.`);
     }
     if (ops.length && R.free >= 120) add('i', `Зал ${R.n}: свободно ${durTxt(R.free)} до конца смены.` + (R.reserve.length ? ' Есть резерв.' : ''), null,
       R.reserve.filter(id => durOf(P.ops[id]) + S.turn <= R.free).slice(0, 2).map(id => ({t: `↑ резерв в план: ${P.ops[id].name.split(' ')[0]} (${durTxt(durOf(P.ops[id]))})`, f: () => moveOp(id, R.n, 'ops')})));
@@ -1395,7 +1401,7 @@ function renderRooms(D) {
       const pct = R.ops.length ? Math.min(100, Math.round(100 * R.need / (R.end - R.start))) : 0;
       const cls = R.ops.some(id => P.ops[id].over) ? 'bad' : pct < 60 ? 'warn' : '';
       h += `<div class="panel room" data-room="${n}">
-        <div class="room-h"><div class="room-n">${n}</div><div><div class="room-t">${n}-я операционная · ${esc(roomDept(n))}${R.depts.length && !R.depts.includes(roomDept(n)) ? ' <span class="sub">(план подали: ' + esc(R.depts.join(', ')) + ')</span>' : ''}</div>
+        <div class="room-h"><div class="room-n">${n}</div><div><div class="room-t">${n}-я операционная · ${esc(n === 5 && S.room5[D.wd] ? S.room5[D.wd] + ' (' + WD_SH[D.wd] + ')' : roomDept(n))}${R.depts.length && !R.depts.every(x => (n === 5 && S.room5[D.wd] ? S.room5[D.wd].split(/[,;]+/).map(y => y.trim()) : [roomDept(n)]).includes(x)) ? ' <span class="sub">(план подали: ' + esc(R.depts.join(', ')) + ')</span>' : ''}</div>
           <div class="room-s">Ответственные: <span contenteditable="true" data-resp="${n}" style="border-bottom:1px dashed var(--line2);outline:none">${esc(R.resp) || '—'}</span></div></div>
           <div class="sp"></div>
           <div class="room-s mono">${R.ops.length ? `${hm(R.start)}–${hm(R.start + R.need)} · занято ${durTxt(R.busy)} · свободно ${durTxt(R.free)}` : 'нет операций'}</div>
@@ -1979,6 +1985,7 @@ function renderSettings() {
       ${[1,2,3,4,5,6,7].map(n => `<label><span>Зал ${n}</span><span><select data-room-c="${n}"><option value="В" ${S.rooms[n].c === 'В' ? 'selected' : ''}>взрослая</option><option value="Д" ${S.rooms[n].c === 'Д' ? 'selected' : ''}>детская</option></select> <input type="text" data-room-d="${n}" value="${esc(S.rooms[n].d)}" style="width:110px"></span></label>`).join('')}
       <p class="note">5-й зал по дням (за кем закреплён):</p>
       ${[1,2,3,4,5].map(w => `<label><span>${WD_SH[w]}</span><input type="text" data-r5="${w}" value="${esc(S.room5[w] || '')}"></label>`).join('')}
+      <p class="note">Если закреплённое отделение в свой день 5-й зал не заняло, его может занять другое отделение (правило освобождения). Несколько отделений — через запятую.</p>
     </div>
     <div class="panel card"><h4>Подписи в плане</h4>
       ${inp('head', 'Заведующий операционным блоком')}${inp('anest', 'Зав. отделением анестезиологии-реанимации', 'text', P && P.anest ? 'пусто — из файлов: ' + esc(P.anest) : '')}${inp('chief', 'Главный врач стационара', 'text', P && P.chief ? 'пусто — из файлов: ' + esc(P.chief) : '')}
